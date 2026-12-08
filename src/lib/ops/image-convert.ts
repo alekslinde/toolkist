@@ -9,24 +9,22 @@ export interface ConvertParams extends ParamValues {
   quality: number;
 }
 
-/** Lazily load the HEIC decoder, once per page. */
-let heicPromise: Promise<void> | null = null;
-function loadHeic(): Promise<void> {
-  const w = window as unknown as { heic2any?: unknown };
-  if (w.heic2any) return Promise.resolve();
-  if (heicPromise) return heicPromise;
+async function decodeSource(bytes: Uint8Array, name: string, type: string) {
+  if (!isHeic(name, type)) return decode(bytes, type);
 
-  heicPromise = new Promise<void>((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = '/heic2any.min.js';
-    s.onload = () => resolve();
-    s.onerror = () => {
-      heicPromise = null;
-      reject(new OpError('HEIC_DECODE_FAIL', 'Could not load the HEIC decoder.'));
-    };
-    document.head.appendChild(s);
+  const { heicTo } = await import('heic-to/csp').catch(() => {
+    throw new OpError('HEIC_DECODE_FAIL', 'Could not load the HEIC decoder.');
   });
-  return heicPromise;
+  try {
+    return await heicTo({ blob: new Blob([bytes as BlobPart], { type }), type: 'bitmap' });
+  } catch {
+    // The browser may have a native codec for this HEIF container.
+    try {
+      return await decode(bytes, type || 'image/heif');
+    } catch {
+      throw new OpError('HEIC_DECODE_FAIL', 'This HEIC or HEIF file could not be decoded.');
+    }
+  }
 }
 
 /**
@@ -129,33 +127,7 @@ export const imageConvertOp: Op<ConvertParams> = {
     if (input.bytes.length === 0) throw new OpError('FILE_EMPTY', 'The file is empty.');
     ctx?.onProgress?.(0.1);
 
-    let bytes = input.bytes;
-    let type = input.type;
-
-    // HEIC has no native decoder, so it is converted to JPEG first and then
-    // follows the normal path.
-    if (isHeic(input.name, input.type)) {
-      await loadHeic();
-      const heic2any = (window as unknown as { heic2any: (o: unknown) => Promise<Blob | Blob[]> }).heic2any;
-      try {
-        const result = await heic2any({
-          blob: new Blob([input.bytes as BlobPart], { type: 'image/heic' }),
-          toType: 'image/jpeg',
-          quality: 0.92,
-        });
-        const jpeg = Array.isArray(result) ? result[0] : result;
-        bytes = new Uint8Array(await jpeg.arrayBuffer());
-        type = 'image/jpeg';
-      } catch {
-        throw new OpError('HEIC_DECODE_FAIL', 'This HEIC file could not be decoded.');
-      }
-    }
-
-    ctx?.onProgress?.(0.35);
-
-    // SVG in, raster out: it must be rasterised at a concrete size, and an SVG
-    // without intrinsic dimensions has none to read.
-    const src = await decode(bytes, type);
+    const src = await decodeSource(input.bytes, input.name, input.type);
     ctx?.onProgress?.(0.6);
 
     try {
