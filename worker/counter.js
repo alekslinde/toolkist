@@ -1,16 +1,5 @@
-// Opt out of deprecated Privacy Sandbox / storage APIs that third-party
-// injected scripts (e.g. Cloudflare Analytics beacon) attempt to use.
-const PERMISSIONS_POLICY = [
-  'interest-cohort=()',
-  'join-ad-interest-group=()',
-  'run-ad-auction=()',
-  'attribution-reporting=()',
-  'browsing-topics=()',
-  'shared-storage=()',
-  'shared-storage-select-url=()',
-  'private-state-token-issuance=()',
-  'private-state-token-redemption=()',
-].join(', ');
+// Disable Private State Tokens for pages served by the Worker.
+const PERMISSIONS_POLICY = 'private-state-token-issuance=(), private-state-token-redemption=()';
 
 // ── Counter Durable Object ────────────────────────────────────────────────────
 export class Counter {
