@@ -67,7 +67,7 @@ Source of truth is `src/data/tools.ts` — keep this table in sync with it.
 |---|---|
 | `image-compress` | Image Compressor |
 | `image-resize` | Image Resizer |
-| `image-convert` | Image Converter (incl. HEIC via heic2any) |
+| `image-convert` | Image Converter (incl. HEIC via heic-to) |
 | `ico-generator` | ICO Favicon Generator |
 | `pdf-organiser` | PDF Organiser (reorder/merge, pdf-lib) |
 | `pdf-convert` | PDF Converter (PDF↔image, extract text) |

@@ -421,7 +421,7 @@ const schemas = tool
           });
         }
         window.addEventListener('beforeinstallprompt', function (e) {
-          e.preventDefault();
+          // Allow Chromium to offer its native install UI as well.
           window.__toolkistInstallEvent = e;
           showInstallButtons();
         });
@@ -441,7 +441,11 @@ const schemas = tool
             btn.addEventListener('click', function () {
               var evt = window.__toolkistInstallEvent;
               if (evt) {
-                evt.prompt();
+                window.__toolkistInstallEvent = null;
+                hideInstallButtons();
+                evt.prompt().catch(function () {
+                  // Chromium may already have consumed the event for its native UI.
+                });
                 return;
               }
               if (!safariInstallable) return;
