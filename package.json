@@ -3,7 +3,6 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "postinstall": "cp node_modules/heic2any/dist/heic2any.min.js public/heic2any.min.js",
     "test": "vitest run",
     "bench:node": "vitest bench --config vitest.bench.config.ts --reporter=verbose",
     "dev": "astro dev",
@@ -27,7 +26,7 @@
     "alpinejs": "^3.17.4",
     "astro": "^7.4.0",
     "gpt-tokenizer": "^4.0.0",
-    "heic2any": "^0.0.4",
+    "heic-to": "^1.6.7",
     "jszip": "^3.10.2",
     "opentype.js": "^2.0.0",
     "pdf-lib": "^1.17.1",
