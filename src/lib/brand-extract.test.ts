@@ -536,6 +536,13 @@ describe('extractButtonStyle', () => {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
+describe('extractFontsFromCSS with custom properties', () => {
+  it('does not report var() as a font', () => {
+    const css = 'a{font-family:var(--sans,ui-sans),Inter} b{font-family:var(--mono)}';
+    expect(extractFontsFromCSS(css, []).map((f) => f.name)).toEqual(['Inter']);
+  });
+});
+
 describe('CORS_PROXIES', () => {
   it('produces encoded proxy URLs', () => {
     const target = 'https://acme.com/?a=b';

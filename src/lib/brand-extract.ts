@@ -45,33 +45,67 @@ export const IONIC_SEMANTIC_DEFAULTS: Record<string, string> = {
 
 /* ── Fetch helpers ── */
 
-export async function fetchViaProxy(url: string): Promise<string> {
-  for (const makeProxy of CORS_PROXIES) {
-    try {
-      const res = await fetch(makeProxy(url), { signal: AbortSignal.timeout(12000) });
-      if (!res.ok) continue;
-      const text = await res.text().catch(() => null);
-      if (!text) continue;
-      try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch {}
-      if (text.length > 100) return text;
-    } catch { /* try next */ }
-  }
-  throw new Error('Could not fetch the URL. The site may block external requests — try a different URL.');
+// Proxies that failed recently, by host. Both are free public services that go
+// down for days, and a page can have a dozen stylesheets: without this, each
+// one waits out the same dead host again.
+const proxyDownUntil = new Map<string, number>();
+const PROXY_RETRY_MS = 60_000;
+
+async function fetchText(target: string, timeoutMs: number): Promise<{ text: string; status: number }> {
+  const res = await fetch(target, { credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
+  return { text: res.ok ? await res.text() : '', status: res.status };
 }
 
-export async function fetchCSSText(cssUrl: string, baseUrl: string): Promise<string> {
-  const abs = toAbsolute(cssUrl, baseUrl);
+/**
+ * Fetch a page or stylesheet as text; '' when nothing worked.
+ *
+ * The site itself is asked first: some allow cross-origin reads, and then no
+ * third party sees the address. Everything else goes through the proxies.
+ */
+async function fetchRemote(url: string, timeoutMs: number, minLength: number): Promise<string> {
+  try {
+    const { text } = await fetchText(url, timeoutMs);
+    if (text.length > minLength) return text;
+  } catch { /* cross-origin reads not allowed, the usual case */ }
+
   for (const makeProxy of CORS_PROXIES) {
+    const target = makeProxy(url);
+    const host = new URL(target).host;
+    if ((proxyDownUntil.get(host) ?? 0) > Date.now()) continue;
     try {
-      const res = await fetch(makeProxy(abs), { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) continue;
-      const text = await res.text().catch(() => null);
+      const { text, status } = await fetchText(target, timeoutMs);
+      if (status >= 500) proxyDownUntil.set(host, Date.now() + PROXY_RETRY_MS);
       if (!text) continue;
-      try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch {}
-      return text;
-    } catch { /* try next */ }
+      try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch { /* not the JSON wrapper */ }
+      if (text.length > minLength) return text;
+    } catch {
+      proxyDownUntil.set(host, Date.now() + PROXY_RETRY_MS);
+    }
   }
   return '';
+}
+
+export async function fetchPage(url: string): Promise<string> {
+  const html = await fetchRemote(url, 10_000, 100);
+  if (html) return html;
+  throw new Error('Could not fetch this page. The site may block outside requests, or the proxy services may be down. You can use the page source instead.');
+}
+
+export function fetchCSSText(cssUrl: string, baseUrl: string): Promise<string> {
+  return fetchRemote(toAbsolute(cssUrl, baseUrl), 8000, 0);
+}
+
+/**
+ * The address a saved page came from, read from the page itself. Needed to
+ * resolve its relative links. '' when it does not say.
+ */
+export function pageAddressFrom(doc: Document): string {
+  const candidates = [
+    doc.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    doc.querySelector('meta[property="og:url"]')?.getAttribute('content'),
+    doc.querySelector('base[href]')?.getAttribute('href'),
+  ];
+  return candidates.find((c) => c && /^https?:\/\/[^/\s]+/i.test(c)) ?? '';
 }
 
 export function toAbsolute(href: string, base: string): string {
@@ -252,6 +286,8 @@ export function extractFontsFromCSS(css: string, googleFontLinks: string[]): Arr
   css.replace(/font-family\s*:\s*([^;}{]+)/gi, (_:string,val:string) => {
     val.split(',').forEach(part => {
       let name = part.trim().replace(/^['"]|['"]$/g,'').trim();
+      // `var(--font, Inter)` splits on its comma too, so either half can turn up.
+      if (/[()]/.test(name)) return;
       if (!name || /^(inherit|initial|unset|sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace|-apple-system|BlinkMacSystemFont|Arial|Helvetica|Georgia|Times|Verdana|Tahoma|Trebuchet|Impact)$/i.test(name)) return;
       if (!found.has(name)) found.set(name, { source:'Custom', role:'body' });
     });

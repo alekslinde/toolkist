@@ -8,7 +8,7 @@ Toolkist's tools process your input in your browser. There is no backend file pr
 - Error events (`/ev`) from some tools: an error code, tool name, size range, file type, duration and browser family, stored with a shortened hash of the IP address and deleted after 90 days. Never file contents, filenames or messages.
 - The Prompt Token Saver's "Report it" form (`/feedback`), which sends the prompt, the compressed result and any note, only when submitted.
 - Links pasted into an upload area, which are fetched directly and then, if that fails, through the same third-party proxies as below.
-- The Brand Assets Extractor, which fetches a URL you supply through a third-party CORS proxy (`api.allorigins.win` / `api.codetabs.com`) so it can read that site's markup from the browser. The page URL you enter, and those of its stylesheets, are sent; file uploads are never involved.
+- The Brand Assets Extractor, which fetches a URL you supply, directly where the site allows it and otherwise through a third-party CORS proxy (`api.allorigins.win` / `api.codetabs.com`), so it can read that site's markup from the browser. The page URL you enter, and those of its stylesheets, are sent; page source you paste or load is read in the browser; file uploads are never involved.
 
 Usage totals and error events can be turned off at [toolkist.app/legal#privacy](https://toolkist.app/legal#privacy), and are off when the browser sends Do Not Track or Global Privacy Control.
 
