@@ -21,7 +21,7 @@
     "wrangler": "^4.156.0"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.4",
+    "@astrojs/sitemap": "^3.7.8",
     "@tailwindcss/vite": "^4.3.3",
     "alpinejs": "^3.17.4",
     "astro": "^7.5.0",
