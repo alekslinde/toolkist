@@ -7,6 +7,7 @@ import {
   type FrictionCode,
   type ReportCode,
 } from './telemetry-codes';
+import { slugFromPath } from './schema';
 
 /**
  * Client-side telemetry.
@@ -47,12 +48,14 @@ export function hasOptedOut(): boolean {
   }
 }
 
-export function setOptOut(on: boolean): void {
+/** Returns whether the choice was saved, so the UI never claims one that was not. */
+export function setOptOut(on: boolean): boolean {
   try {
     if (on) localStorage.setItem(OPT_OUT_KEY, '1');
     else localStorage.removeItem(OPT_OUT_KEY);
+    return true;
   } catch {
-    /* storage unavailable — the setting simply does not persist */
+    return false;
   }
 }
 
@@ -61,7 +64,7 @@ export function setOptOut(on: boolean): void {
  * here, but ignoring an explicit "do not track me" while advertising a
  * privacy-first tool would be dishonest.
  */
-function signalsNoTracking(): boolean {
+export function signalsNoTracking(): boolean {
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean; doNotTrack?: string };
   if (nav.globalPrivacyControl === true) return true;
   if (nav.doNotTrack === '1') return true;
@@ -70,6 +73,27 @@ function signalsNoTracking(): boolean {
 
 export function telemetryEnabled(): boolean {
   return !hasOptedOut() && !signalsNoTracking();
+}
+
+/** Add one to a named total. Carries the counter's name and nothing else. */
+function count(url: string): void {
+  if (!telemetryEnabled()) return;
+  try {
+    void fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+  } catch {
+    /* telemetry must never surface to the user */
+  }
+}
+
+/** Count a visit to a tool page. Other pages are not counted. */
+export function countPageView(pathname: string): void {
+  const slug = slugFromPath(pathname);
+  if (slug) count(`/pv?s=${slug}`);
+}
+
+/** Count a click on a link marked `data-track`. */
+export function countClick(key: string): void {
+  count(`/u?k=${encodeURIComponent(key)}`);
 }
 
 /**

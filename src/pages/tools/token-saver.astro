@@ -15,7 +15,7 @@ const tips = [
 const faq = [
   { question: 'Will the compressed prompt give the same result?', answer: 'For most technical prompts, yes. The compressions use abbreviations and phrase-collapses that LLMs handle natively. Highly nuanced or creative prompts may benefit from lighter compression.' },
   { question: 'How are token savings estimated?', answer: 'Token counts use the o200k_base encoding (GPT-4o / GPT-4.1 / o-series / GPT-5) via gpt-tokenizer, running fully in your browser.' },
-  { question: 'Is anything sent to a server?', answer: 'No. All compression runs entirely in your browser. Your prompt text never leaves your device.' },
+  { question: 'Is anything sent to a server?', answer: 'Not when you compress. That runs entirely in your browser. The one exception is the “Report it” form: if you submit a report, your prompt, the compressed result and your note are sent to us so the output can be fixed.' },
   { question: 'What is the environmental impact calculation based on?', answer: 'A rough estimate of ~0.001 mWh per 1,000 tokens for GPT-4-class inference, 0.021 kg CO₂/kWh for the grid, and a tree absorbing ~21 kg CO₂/year. Impact calculator uses the same o200k bench savings rate as the playground.' },
 ];
 ---
@@ -126,8 +126,9 @@ const faq = [
               <textarea id="feedbackNote" rows="2" maxlength="280"
                 placeholder="e.g. 'auth' is wrong here — it changed the meaning"
                 class="w-full resize-none rounded-md border border-rose-200 bg-surface px-2.5 py-1.5 text-xs text-slate-700 focus:border-rose-400 focus:outline-none"></textarea>
+              <p id="feedbackNotice" class="text-xs text-slate-600">Submitting sends your full prompt, the compressed result and this note to Toolkist, where they are stored. Don't submit anything confidential.</p>
               <div class="flex items-center gap-2">
-                <button id="btnSubmitFeedback"
+                <button id="btnSubmitFeedback" aria-describedby="feedbackNotice"
                   class="rounded-md bg-rose-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-600">
                   Submit report
                 </button>

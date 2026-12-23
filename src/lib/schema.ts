@@ -95,7 +95,7 @@ export function websiteSchema(toolCount: number) {
     '@type': 'WebSite',
     name: 'Toolkist',
     url: SITE,
-    description: `${toolCount} browser-based developer tools. Everything runs locally — no uploads, no account.`,
+    description: `${toolCount} browser-based developer tools. Files are processed in your browser — no uploads, no account.`,
     author: { '@type': 'Person', name: AUTHOR, url: 'https://alekslinde.com/' },
   };
 }

@@ -150,6 +150,12 @@ export function shouldZip(successCount: number): boolean {
 /** Human summary of a finished batch, for the result bar. */
 export function summarise(s: BatchSummary): string {
   if (s.failed === 0) return `${s.succeeded} file${s.succeeded === 1 ? '' : 's'} processed`;
-  if (s.succeeded === 0) return `All ${s.failed} file${s.failed === 1 ? '' : 's'} failed`;
-  return `${s.succeeded} processed, ${s.failed} failed`;
+  const base = s.succeeded === 0
+    ? `All ${s.failed} file${s.failed === 1 ? '' : 's'} failed`
+    : `${s.succeeded} processed, ${s.failed} failed`;
+  // The one failure the user can fix themselves, so say how.
+  const locked = s.items.filter((i) => !i.ok && i.code === 'ENCRYPTED_INPUT').length;
+  return locked
+    ? `${base}. ${locked} password-protected or restricted — save an unprotected copy first.`
+    : base;
 }

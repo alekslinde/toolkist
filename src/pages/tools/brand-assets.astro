@@ -15,7 +15,7 @@ const tips = [
 
 const faq = [
   { question: 'Why can\'t I fetch some sites?', answer: 'Some sites block CORS proxies or serve content entirely via JavaScript. The tool works best on sites that render styles server-side.' },
-  { question: 'Are requests made from my browser?', answer: 'HTML is fetched through a public CORS proxy (api.allorigins.win). The URL you enter will be sent to that proxy service.' },
+  { question: 'Are requests made from my browser?', answer: 'Mostly through a proxy. Pages and stylesheets are fetched through public CORS proxies (api.allorigins.win and api.codetabs.com), so those services see the URL you enter. Images and font previews load directly from the site and from Google Fonts.' },
   { question: 'What does the Ionic palette do?', answer: 'It generates all 9 Ionic colour roles with base, rgb, contrast, contrast-rgb, shade and tint CSS variables. Primary/secondary/tertiary come from the brand; success, warning, danger, dark, medium and light use Ionic\'s default values.' },
   { question: 'Why are some images missing?', answer: 'Inline SVGs are serialised from the DOM. External image URLs are shown as thumbnails but may not load due to CORS or auth restrictions. Base64 data URLs embedded in CSS are captured directly.' },
 ];
