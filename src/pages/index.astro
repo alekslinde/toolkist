@@ -17,10 +17,11 @@ const categories = [
 ];
 
 // Search dataset, derived from the registry so it can never drift out of sync.
-const searchTools = tools.map((t) => ({
+const searchData = tools.map((t) => ({
   title: t.title,
   href: `/tools/${t.slug}`,
   tags: t.tags.join(' '),
+  description: t.description,
 }));
 const toolCount = tools.length;
 ---
@@ -82,7 +83,6 @@ const toolCount = tools.length;
       <ul
         id="search-results"
         class="absolute left-0 right-0 top-full z-10 mt-1 hidden rounded-lg border border-slate-200 bg-surface text-left shadow-lg"
-        role="listbox"
       ></ul>
     </div>
 
@@ -193,55 +193,94 @@ const toolCount = tools.length;
 
 </MainLayout>
 
-<script type="application/json" id="tool-search-data" is:inline set:html={JSON.stringify(searchTools)} />
+<script type="application/json" id="tool-search-data" is:inline set:html={JSON.stringify(searchData)} />
+
+<script>
+  // Data is derived from the tool registry and injected via #tool-search-data.
+  import { searchTools, type SearchableTool } from '@/lib/tool-search';
+
+  function setup() {
+    const input = document.getElementById('tool-search') as HTMLInputElement | null;
+    const results = document.getElementById('search-results');
+    const ph = document.getElementById('search-ph');
+    const dataEl = document.getElementById('tool-search-data');
+    if (!input || !results || !dataEl || input.dataset.wired) return;
+    input.dataset.wired = 'true';
+
+    const all: SearchableTool[] = JSON.parse(dataEl.textContent ?? '[]');
+    const links = () => Array.from(results.querySelectorAll<HTMLAnchorElement>('a'));
+
+    function render() {
+      const q = input!.value.trim();
+      results!.replaceChildren();
+      if (ph) ph.style.opacity = q ? '0' : '1';
+      results!.classList.toggle('hidden', !q);
+      if (!q) return;
+
+      const matches = searchTools(all, q);
+      if (!matches.length) {
+        const li = document.createElement('li');
+        li.className = 'px-4 py-3 text-sm text-slate-500';
+        li.textContent = 'No tools match that search.';
+        results!.appendChild(li);
+        return;
+      }
+      for (const t of matches) {
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.href = t.href;
+        a.className = 'block px-4 py-2.5 text-sm text-slate-700 no-underline hover:bg-purple-50 hover:text-purple-600 focus:bg-purple-50 focus:text-purple-600';
+        a.textContent = t.title;
+        li.appendChild(a);
+        results!.appendChild(li);
+      }
+    }
+
+    input.addEventListener('input', render);
+    // Anything typed before this script loaded has not been searched yet.
+    if (input.value) render();
+
+    // Enter opens the top result; arrows move real focus through the links,
+    // so Enter, modifier-clicks and screen readers behave natively on them.
+    input.addEventListener('keydown', (e) => {
+      const first = links()[0];
+      if (!first || e.isComposing) return;
+      if (e.key === 'Enter') { e.preventDefault(); first.click(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); first.focus(); }
+    });
+    results.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const list = links();
+      const next = list.indexOf(document.activeElement as HTMLAnchorElement) + (e.key === 'ArrowDown' ? 1 : -1);
+      if (next < 0) input.focus();
+      else list[Math.min(next, list.length - 1)]?.focus();
+    });
+  }
+
+  document.addEventListener('astro:page-load', setup);
+
+  // Registered once: these look the elements up fresh, so they survive
+  // client-side navigation without stacking.
+  document.addEventListener('click', (e) => {
+    const results = document.getElementById('search-results');
+    const input = document.getElementById('tool-search');
+    const target = e.target as Node;
+    if (results && !results.contains(target) && !input?.contains(target)) results.classList.add('hidden');
+  });
+  document.addEventListener('keydown', (e) => {
+    const input = document.getElementById('tool-search');
+    if (input && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+</script>
 
 <script is:inline>
 (function () {
-  // Lightweight tool search — no Alpine needed on home page.
-  // Data is derived from the tool registry and injected via #tool-search-data.
-  const dataEl   = document.getElementById('tool-search-data');
-  const allTools = dataEl ? JSON.parse(dataEl.textContent) : [];
-
   const input   = document.getElementById('tool-search');
-  const results = document.getElementById('search-results');
   const ph      = document.getElementById('search-ph');
-
-  if (input && results) {
-    input.addEventListener('input', () => {      const q = input.value.trim().toLowerCase();
-      results.innerHTML = '';
-      if (ph) ph.style.opacity = q ? '0' : '1';
-      if (!q) { results.classList.add('hidden'); return; }
-
-      const matches = allTools.filter(
-        (t) => t.title.toLowerCase().includes(q) || t.tags.toLowerCase().includes(q)
-      );
-
-      if (matches.length === 0) {
-        results.innerHTML = '<li class="px-4 py-3 text-sm text-slate-500">No tools match that search.</li>';
-      } else {
-        matches.forEach((t) => {
-          const li = document.createElement('li');
-          li.innerHTML = `<a href="${t.href}" class="block px-4 py-2.5 text-sm text-slate-700 no-underline hover:bg-purple-50 hover:text-purple-600">${t.title}</a>`;
-          results.appendChild(li);
-        });
-      }
-      results.classList.remove('hidden');
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!input.contains(e.target) && !results.contains(e.target)) {
-        results.classList.add('hidden');
-      }
-    });
-
-    // ⌘K / Ctrl+K focuses search from anywhere on the page.
-    document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        input.focus();
-      }
-    });
-  }
 
   // ── Rotating placeholder ───────────────────────────────────────────────────
   if (input && ph) {
@@ -250,7 +289,7 @@ const toolCount = tools.length;
       'Try "compress PDF"…',
       'Try "WOFF2 converter"…',
       'Try "WCAG contrast"…',
-      'Try "font pairing"…',
+      'Try "HEIC to JPG"…',
       'Try "minify CSS"…',
       'Try "brand colours"…',
       'Try "semantic HTML"…',

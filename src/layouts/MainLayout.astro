@@ -366,7 +366,8 @@ const schemas = tool
         paintTheme();
 
         // Page-view tracking: fire on tool pages only
-        var pvMatch = window.location.pathname.match(/^\/tools\/([a-z][a-z0-9-]*)$/);
+        // The asset layer redirects /tools/x to /tools/x/, so the slash is the norm.
+        var pvMatch = window.location.pathname.match(/^\/tools\/([a-z][a-z0-9-]*)\/?$/);
         if (pvMatch) {
           fetch('/pv?s=' + pvMatch[1], { method: 'POST' }).catch(function () {});
         }

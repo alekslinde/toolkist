@@ -36,7 +36,7 @@ export const tools: Tool[] = [
     shortTitle: 'Image Tools',
     description: 'Convert between PNG, JPEG, WebP, AVIF, SVG, HEIC and BMP. All processing happens locally.',
     category: 'images',
-    tags: ['convert', 'WebP', 'AVIF', 'HEIC', 'format', 'PNG'],
+    tags: ['convert', 'WebP', 'AVIF', 'HEIC', 'format', 'PNG', 'JPG'],
     icon: 'IMG',
   },
   {
