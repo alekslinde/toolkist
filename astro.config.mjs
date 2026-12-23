@@ -58,6 +58,19 @@ const excludeDevOnlyPages = {
   },
 };
 
+// sax (used by svgo) asks for Node's stream module and falls back to a stub when
+// it is missing, which it always is in a browser. Failing that lookup here takes
+// the same path without Vite externalizing a Node builtin and warning about it.
+const saxStreamFix = {
+  name: 'sax-stream-stub',
+  enforce: 'pre',
+  transform(code, id) {
+    if (/node_modules[\\/]sax[\\/]lib[\\/]sax\.js$/.test(id)) {
+      return { code: code.replace(/require\((['"])stream\1\)/g, 'undefined'), map: null };
+    }
+  },
+};
+
 export default defineConfig({
   site: 'https://toolkist.app',
   redirects: {
@@ -74,7 +87,16 @@ export default defineConfig({
     excludeDevOnlyPages,
   ],
   vite: {
-    plugins: [tailwindcss(), wawoff2BindingFix],
+    plugins: [tailwindcss(), wawoff2BindingFix, saxStreamFix],
+    resolve: {
+      alias: {
+        // svgo/browser is a prebuilt file with its own copies of css-what,
+        // css-select and domutils inside, so updating those packages does not
+        // reach it. Building the same entry point from source uses the
+        // versions in package-lock.json instead.
+        'svgo/browser': fileURLToPath(new URL('./node_modules/svgo/lib/svgo.js', import.meta.url)),
+      },
+    },
     // The overweight chunks are deliberate, route-scoped codec payloads —
     // wawoff2 compress (~930 kB), svgo (~560 kB) and the o200k BPE ranks
     // (~2.1 MB, loaded only by the Prompt Token Saver page for real token
