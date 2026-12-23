@@ -14,9 +14,9 @@ const tips = [
 ];
 
 const faq = [
-  { question: 'Why can\'t I fetch some sites?', answer: 'Most sites do not let another website read them, so the request goes through free public proxies, which some sites block and which are sometimes down. If that happens, open “Use page source instead”: paste the page’s HTML, or save the page from your browser and load the .html and .css files. Sites built entirely with JavaScript work best as a saved page.', },
-  { question: 'Is a saved page sent anywhere?', answer: 'No. Pasted source and loaded files are read in your browser. If you add the .css files, no stylesheets are fetched. Without them, the tool looks up the stylesheets the page links to, through the proxies if needed. Images and font previews still load from the site and from Google Fonts.' },
-  { question: 'Are requests made from my browser?', answer: 'Your browser asks the site directly first. If the site does not allow that, pages and stylesheets are fetched through public CORS proxies (api.allorigins.win and api.codetabs.com), so those services see the URL you enter. Images and font previews load directly from the site and from Google Fonts.' },
+  { question: 'Why can\'t I fetch some sites?', answer: 'Browsers do not let one website read another unless it agrees, so most pages are fetched through a public service, Jina Reader. Some sites block it, and it limits how many pages you can read per minute. If a page fails, open “Use page source instead”: paste the page’s HTML, or save the page from your browser and load the .html and .css files.', },
+  { question: 'Is a saved page sent anywhere?', answer: 'No. Pasted source and loaded files are read in your browser. If you add the .css files, no stylesheets are fetched. Without them, the tool fetches the stylesheets the page links to, in the same way as when you enter an address. Images and font previews still load from the site and from Google Fonts.' },
+  { question: 'Are requests made from my browser?', answer: 'Your browser asks the site directly first. If the site does not allow that, the address goes to Jina Reader (r.jina.ai), which loads the page and its stylesheets and sends them back. If that is unavailable, the public proxies AllOrigins and CodeTabs are tried. Those services see the address you enter, so do not use private links. Images and font previews load directly from the site and from Google Fonts.' },
   { question: 'What does the Ionic palette do?', answer: 'It generates all 9 Ionic colour roles with base, rgb, contrast, contrast-rgb, shade and tint CSS variables. Primary/secondary/tertiary come from the brand; success, warning, danger, dark, medium and light use Ionic\'s default values.' },
   { question: 'Why are some images missing?', answer: 'Inline SVGs are serialised from the DOM. External image URLs are shown as thumbnails but may not load due to CORS or auth restrictions. Base64 data URLs embedded in CSS are captured directly.' },
 ];
@@ -390,6 +390,9 @@ const faq = [
   }
 
   /* ── Main fetch ── */
+  // Each stylesheet can cost a request to a rate-limited service.
+  const MAX_STYLESHEETS = 8;
+
   interface PageSource { html: string; css: string[]; }
 
   async function extractFromSource() {
@@ -458,14 +461,19 @@ const faq = [
       // ── Step 2: Load stylesheets ──
       progStep('fetch-css', 'active', externalSheets.length ? externalSheets.length+' found' : 'none');
       setProgress(28, 'Loading stylesheets…');
-      for (let i = 0; i < externalSheets.length; i++) {
-        if (cssChunks.length >= 8) break;
-        progStep('fetch-css', 'active', (i+1)+' / '+externalSheets.length);
-        setProgress(28 + Math.round((i+1)/Math.max(externalSheets.length,1)*18), 'Loading stylesheets…');
-        const text = await fetchCSSText(externalSheets[i], url).catch(()=>'');
-        if (text) cssChunks.push(text);
-      }
-      progStep('fetch-css', 'done', cssChunks.length+' chunks loaded');
+      const sheetsToLoad = externalSheets.slice(0, MAX_STYLESHEETS);
+      let sheetsDone = 0;
+      const sheetTexts = await Promise.all(sheetsToLoad.map(async (href) => {
+        const text = await fetchCSSText(href, url).catch(() => '');
+        sheetsDone++;
+        progStep('fetch-css', 'active', sheetsDone+' / '+sheetsToLoad.length);
+        setProgress(28 + Math.round(sheetsDone/sheetsToLoad.length*18), 'Loading stylesheets…');
+        return text;
+      }));
+      const loadedSheets = sheetTexts.filter(Boolean);
+      cssChunks.push(...loadedSheets);
+      const missedSheets = sheetsToLoad.length - loadedSheets.length;
+      progStep('fetch-css', 'done', source?.css.length ? source.css.length+' supplied' : loadedSheets.length+' of '+sheetsToLoad.length+' loaded');
       setProgress(48, 'Analysing CSS…');
 
       const allCSS = cssChunks.join('\n');
@@ -567,7 +575,7 @@ const faq = [
 
       setTimeout(() => {
         hideProgress();
-        showStatus('✓ Brand assets extracted from '+domain, 'ok');
+        showStatus('✓ Brand assets extracted from '+domain+(missedSheets ? '. '+missedSheets+' stylesheet'+(missedSheets>1?'s':'')+' could not be read, so some colours or fonts may be missing.' : ''), 'ok');
         renderBrandResults(brandData, url);
       }, 400);
 
@@ -1137,12 +1145,14 @@ const faq = [
       fetchBtn.disabled = true;
       const origText = fetchBtn.textContent!;
       let merged = { colors: [...(brandData?.colors||[])], fonts: [...(brandData?.fonts||[])], images: [] as string[] };
+      let pagesRead = 0;
 
       for (let i = 0; i < selected.length; i++) {
         const pageUrl = selected[i];
         statusEl.textContent = 'Fetching page '+(i+1)+' of '+selected.length+'…';
         try {
           const html = await fetchPage(pageUrl);
+          pagesRead++;
           const doc2 = new DOMParser().parseFromString(html, 'text/html');
           const chunks: string[] = [];
           doc2.querySelectorAll('style').forEach(s => chunks.push(s.textContent||''));
@@ -1179,7 +1189,9 @@ const faq = [
         }));
       brandData.fonts = merged.fonts.slice(0, 8);
 
-      statusEl.textContent = '✓ Merged assets from '+selected.length+' page'+(selected.length>1?'s':'');
+      statusEl.textContent = pagesRead === selected.length
+        ? '✓ Merged assets from '+pagesRead+' page'+(pagesRead>1?'s':'')
+        : 'Read '+pagesRead+' of '+selected.length+' pages. The rest could not be fetched; try them again in a minute.';
       fetchBtn.textContent = origText;
       fetchBtn.disabled = false;
 

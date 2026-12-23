@@ -3,13 +3,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const PAGE = `<html>${'x'.repeat(200)}</html>`;
 let calls: string[];
+let sent: string[];
 
 /** Fresh module per test: it remembers which proxies are down. */
 async function load(respond: (url: string) => Response | Error) {
   vi.resetModules();
   calls = [];
+  sent = [];
   vi.stubGlobal('fetch', async (url: string) => {
     calls.push(new URL(url).host);
+    sent.push(url);
     const r = respond(url);
     if (r instanceof Error) throw r;
     return r;
@@ -27,9 +30,28 @@ describe('fetching a page for Brand Assets', () => {
     expect(calls).toEqual(['acme.test']);
   });
 
+  it('uses Jina Reader when the site refuses, without passing on a login or fragment', async () => {
+    const { fetchPage } = await load((u) =>
+      u.startsWith('https://acme.test') ? new TypeError('CORS') : new Response(PAGE));
+    expect(await fetchPage('https://me:pw@acme.test/a?b=1#tok')).toBe(PAGE);
+    expect(calls).toEqual(['acme.test', 'r.jina.ai']);
+    expect(sent[1]).toBe('https://r.jina.ai/https://acme.test/a?b=1');
+  });
+
+  it('fetches a shared stylesheet once, but retries a failed one', async () => {
+    let up = false;
+    const { fetchCSSText } = await load(() => (up ? new Response('a{}') : new Response('', { status: 404 })));
+    expect(await fetchCSSText('/a.css', 'https://acme.test/')).toBe('');
+    up = true;
+    expect(await fetchCSSText('/a.css', 'https://acme.test/')).toBe('a{}');
+    calls = [];
+    expect(await fetchCSSText('/a.css', 'https://acme.test/other')).toBe('a{}');
+    expect(calls).toEqual([]);
+  });
+
   it('falls back to a proxy and unwraps its JSON', async () => {
     const { fetchPage } = await load((u) =>
-      u.startsWith('https://acme.test') ? new TypeError('CORS') : new Response(JSON.stringify({ contents: PAGE })));
+      !u.startsWith('https://api.') ? new TypeError('CORS') : new Response(JSON.stringify({ contents: PAGE })));
     expect(await fetchPage('https://acme.test/')).toBe(PAGE);
   });
 
@@ -37,7 +59,7 @@ describe('fetching a page for Brand Assets', () => {
     const { fetchPage, fetchCSSText } = await load((u) =>
       u.startsWith('https://acme.test') ? new TypeError('CORS') : new Response('', { status: 522 }));
     await expect(fetchPage('https://acme.test/')).rejects.toThrow(/page source/);
-    expect(calls).toEqual(['acme.test', 'api.allorigins.win', 'api.codetabs.com']);
+    expect(calls).toEqual(['acme.test', 'r.jina.ai', 'api.allorigins.win', 'api.codetabs.com']);
     calls = [];
     expect(await fetchCSSText('/a.css', 'https://acme.test/')).toBe('');
     expect(calls).toEqual(['acme.test']);

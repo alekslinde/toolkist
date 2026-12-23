@@ -45,54 +45,99 @@ export const IONIC_SEMANTIC_DEFAULTS: Record<string, string> = {
 
 /* ── Fetch helpers ── */
 
-// Proxies that failed recently, by host. Both are free public services that go
-// down for days, and a page can have a dozen stylesheets: without this, each
-// one waits out the same dead host again.
-const proxyDownUntil = new Map<string, number>();
-const PROXY_RETRY_MS = 60_000;
+type RemoteKind = 'html' | 'text';
+interface Route { url: string; headers?: Record<string, string>; }
 
-async function fetchText(target: string, timeoutMs: number): Promise<{ text: string; status: number }> {
-  const res = await fetch(target, { credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
+/**
+ * Third parties that can read a page for us, in the order they are tried.
+ *
+ * Jina Reader is a maintained service that needs no key and allows about 20
+ * requests a minute per visitor. It loads the page in a real browser, so sites
+ * built with JavaScript work too. The free proxies are a backup.
+ */
+function routesFor(url: string, kind: RemoteKind): Route[] {
+  return [
+    { url: `https://r.jina.ai/${url}`, headers: { 'X-Return-Format': kind } },
+    ...CORS_PROXIES.map((make) => ({ url: make(url) })),
+  ];
+}
+
+// Services that failed recently, by host. Free ones go down for days, and a
+// page can have several stylesheets: without this, each one waits out the
+// same dead host again.
+const hostDownUntil = new Map<string, number>();
+const HOST_RETRY_MS = 60_000;
+
+async function fetchText(route: Route, timeoutMs: number): Promise<{ text: string; status: number }> {
+  const res = await fetch(route.url, {
+    credentials: 'omit',
+    headers: route.headers,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
   return { text: res.ok ? await res.text() : '', status: res.status };
+}
+
+/** Drop what must not reach a third party: a login in the address, and the
+ *  fragment, which some sites use for private tokens. */
+function withoutSecrets(url: string): string {
+  const u = new URL(url);
+  u.username = '';
+  u.password = '';
+  u.hash = '';
+  return u.href;
 }
 
 /**
  * Fetch a page or stylesheet as text; '' when nothing worked.
  *
  * The site itself is asked first: some allow cross-origin reads, and then no
- * third party sees the address. Everything else goes through the proxies.
+ * third party sees the address.
  */
-async function fetchRemote(url: string, timeoutMs: number, minLength: number): Promise<string> {
+async function fetchRemote(rawUrl: string, kind: RemoteKind, timeoutMs: number, minLength: number): Promise<string> {
+  let url: string;
+  try { url = withoutSecrets(rawUrl); } catch { return ''; }
+
   try {
-    const { text } = await fetchText(url, timeoutMs);
+    const { text } = await fetchText({ url }, timeoutMs);
     if (text.length > minLength) return text;
   } catch { /* cross-origin reads not allowed, the usual case */ }
 
-  for (const makeProxy of CORS_PROXIES) {
-    const target = makeProxy(url);
-    const host = new URL(target).host;
-    if ((proxyDownUntil.get(host) ?? 0) > Date.now()) continue;
+  for (const route of routesFor(url, kind)) {
+    const host = new URL(route.url).host;
+    if ((hostDownUntil.get(host) ?? 0) > Date.now()) continue;
     try {
-      const { text, status } = await fetchText(target, timeoutMs);
-      if (status >= 500) proxyDownUntil.set(host, Date.now() + PROXY_RETRY_MS);
+      const { text, status } = await fetchText(route, timeoutMs);
+      if (status >= 500 || status === 429) hostDownUntil.set(host, Date.now() + HOST_RETRY_MS);
       if (!text) continue;
       try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch { /* not the JSON wrapper */ }
       if (text.length > minLength) return text;
     } catch {
-      proxyDownUntil.set(host, Date.now() + PROXY_RETRY_MS);
+      hostDownUntil.set(host, Date.now() + HOST_RETRY_MS);
     }
   }
   return '';
 }
 
 export async function fetchPage(url: string): Promise<string> {
-  const html = await fetchRemote(url, 10_000, 100);
+  const html = await fetchRemote(url, 'html', 15_000, 100);
   if (html) return html;
-  throw new Error('Could not fetch this page. The site may block outside requests, or the proxy services may be down. You can use the page source instead.');
+  throw new Error('Could not fetch this page. The site may block outside requests, or the services that read it for us may be busy. Try again in a minute, or use the page source instead.');
 }
 
+// Pages of one site share stylesheets, so a crawl would otherwise spend the
+// per-minute allowance fetching the same file again and again.
+const cssCache = new Map<string, Promise<string>>();
+
 export function fetchCSSText(cssUrl: string, baseUrl: string): Promise<string> {
-  return fetchRemote(toAbsolute(cssUrl, baseUrl), 8000, 0);
+  const abs = toAbsolute(cssUrl, baseUrl);
+  const cached = cssCache.get(abs);
+  if (cached) return cached;
+  const request = fetchRemote(abs, 'text', 10_000, 0).then((css) => {
+    if (!css) cssCache.delete(abs); // a failure is worth retrying
+    return css;
+  });
+  cssCache.set(abs, request);
+  return request;
 }
 
 /**
