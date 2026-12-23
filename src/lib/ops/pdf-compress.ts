@@ -48,9 +48,8 @@ export const pdfCompressOp: Op<PdfCompressParams> = {
         ctx?.onProgress?.(total ? 0.1 + (done / total) * 0.8 : 0.5);
       });
     } catch (e) {
-      // pdf-lib throws for encrypted documents it cannot open even with
-      // ignoreEncryption, which is worth separating from a parse failure
-      // because the user can do something about it.
+      // pdf-lib refuses encrypted documents. That is worth separating from a
+      // parse failure because the user can do something about it.
       const msg = e instanceof Error ? e.message : '';
       if (/encrypt/i.test(msg)) {
         throw new OpError('ENCRYPTED_INPUT', 'This PDF is password-protected.');
