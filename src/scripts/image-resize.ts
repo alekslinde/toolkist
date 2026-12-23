@@ -2,6 +2,7 @@ import type { Alpine } from 'alpinejs';
 import { fmtBytes, extOf } from '@/lib/utils';
 import { wireDropZone, wireMultiDropZone } from '@/lib/file-dropzone';
 import { imageResizeOp } from '@/lib/ops/image-resize';
+import { loadImageElement, stem } from '@/lib/ops/image-core';
 import { OpError, type ParamValues } from '@/lib/ops/types';
 import { wirePresetBar } from '@/lib/ops/param-sync';
 import { wireBatchUi, renderChainButtons, TOOL_LABELS } from '@/lib/ops/batch-ui';
@@ -118,36 +119,33 @@ export function imageResizer() {
       this.status = '';
     },
 
-    _load(file: File, notice?: string) {
+    async _load(file: File, notice?: string) {
       this._file = file;
+      this._img = null;
+      this.fileLoaded = false;
       document.getElementById('ir-chain')?.setAttribute('hidden', '');
-      const reader = new FileReader();
-      reader.onerror = () => {
-        reportError('image-resize', 'IMAGE_DECODE_FAIL', { bytes: file.size, mime: file.type });
-        this._setStatus('✕ This file could not be read.', 'err');
-      };
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onerror = () => {
-          reportError('image-resize', 'IMAGE_DECODE_FAIL', { bytes: file.size, mime: file.type });
-          this._setStatus('✕ This image could not be decoded.', 'err');
-        };
-        img.onload = () => {
-          this._img = img;
-          this.w = img.naturalWidth;
-          this.h = img.naturalHeight;
-          this.origDims = `${img.naturalWidth} × ${img.naturalHeight} px`;
-          this.thumbSrc = ev.target!.result as string;
-          this.cropW = 0;
-          const ext = extOf(file.name);
-          this.format = ext === 'png' ? 'png' : ext === 'webp' ? 'webp' : 'jpeg';
-          this.fileLoaded = true;
-          this._setStatus(notice ?? 'Loaded — drag thumbnail to crop, then Resize & Download.', 'info');
-          (this as any).$nextTick(() => requestAnimationFrame(() => this.onThumbLoad()));
-        };
-        img.src = ev.target!.result as string;
-      };
-      reader.readAsDataURL(file);
+      this._setStatus('Loading…', 'info');
+      let img: HTMLImageElement;
+      try {
+        img = await loadImageElement(file);
+      } catch (e: any) {
+        reportError('image-resize', codeOf(e), { bytes: file.size, mime: file.type });
+        if (this._file === file) this._setStatus('✕ ' + (e?.message ?? 'This image could not be decoded.'), 'err');
+        return;
+      }
+      // A HEIC takes a moment to decode; the file may have been swapped since.
+      if (this._file !== file) return;
+      this._img = img;
+      this.w = img.naturalWidth;
+      this.h = img.naturalHeight;
+      this.origDims = `${img.naturalWidth} × ${img.naturalHeight} px`;
+      this.thumbSrc = img.src;
+      this.cropW = 0;
+      const ext = extOf(file.name);
+      this.format = ext === 'png' ? 'png' : ext === 'webp' ? 'webp' : 'jpeg';
+      this.fileLoaded = true;
+      this._setStatus(notice ?? 'Loaded — drag thumbnail to crop, then Resize & Download.', 'info');
+      (this as any).$nextTick(() => requestAnimationFrame(() => this.onThumbLoad()));
     },
 
     onThumbLoad() {
@@ -361,6 +359,7 @@ export function imageResizer() {
         // page and batch path cannot disagree about what a fit mode means.
         let inputBytes: Uint8Array;
         let inputType: string;
+        let inputName = this._file.name;
         if (this.cropW > 4 && this.cropH > 4) {
           const cc = document.createElement('canvas');
           cc.width = this.cropW; cc.height = this.cropH;
@@ -371,13 +370,14 @@ export function imageResizer() {
           if (!cropBlob) throw new OpError('ENCODE_FAILED', 'Could not crop the image.');
           inputBytes = new Uint8Array(await cropBlob.arrayBuffer());
           inputType = 'image/png';
+          inputName = `${stem(inputName)}.png`;
         } else {
           inputBytes = new Uint8Array(await this._file.arrayBuffer());
           inputType = this._file.type;
         }
 
         const out = await imageResizeOp.run(
-          { bytes: inputBytes, name: this._file.name, type: inputType },
+          { bytes: inputBytes, name: inputName, type: inputType },
           { width: tw, height: th, fit: String(this.fit), format: String(this.format), padColor: String(this.padColor) },
           { onProgress: (p) => { this.progress = Math.round(20 + p * 70); } },
         );

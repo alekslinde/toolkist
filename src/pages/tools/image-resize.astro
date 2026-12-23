@@ -7,7 +7,7 @@ import FileDropZone from '@/components/FileDropZone.astro';
 import ColorPicker from '@/components/ColorPicker.astro';
 
 const tips = [
-  { heading: 'Contain', body: 'Scales to fit inside the target box, keeping aspect ratio. Edges stay transparent.' },
+  { heading: 'Contain', body: 'Scales to fit inside the target box, keeping aspect ratio. Edges stay transparent in PNG and WebP, white in JPEG.' },
   { heading: 'Cover',   body: 'Scales to fill the box, cropping the overflow on both axes.' },
   { heading: 'Stretch', body: 'Distorts image to fill width × height exactly — ignores aspect ratio.' },
   { heading: 'Pad',     body: 'Like Contain, but fills the empty areas with a solid colour you choose.' },
@@ -75,9 +75,9 @@ const faq = [
           <div x-show="mode === 'single'" class="mt-4">
             <FileDropZone
               id="ir-drop"
-              accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,.png,.jpg,.jpeg,.webp,.avif,.bmp"
+              accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.avif,.bmp,.heic,.heif"
               prompt="Drop an image here"
-              hint="PNG · JPG · WebP · AVIF · BMP"
+              hint="PNG · JPG · WebP · AVIF · BMP · HEIC"
             />
           </div>
 
@@ -86,9 +86,9 @@ const faq = [
             <FileDropZone
               id="ir-batch-drop"
               variant="multi"
-              accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,.png,.jpg,.jpeg,.webp,.avif,.bmp"
+              accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.avif,.bmp,.heic,.heif"
               prompt="Drop images here"
-              hint="PNG · JPG · WebP · AVIF · BMP · one or many"
+              hint="PNG · JPG · WebP · AVIF · BMP · HEIC · one or many"
             />
 
             <!-- Selected files -->
@@ -239,12 +239,12 @@ const faq = [
             <span x-show="processing">Processing…</span>
           </button>
 
+          <!-- Status — outside the results, so a file that fails to load says so -->
+          <p x-show="status" x-text="status" role="status" class="mt-5 text-center text-sm"
+            :class="{ 'text-emerald-600': statusType==='ok', 'text-rose-500': statusType==='err', 'text-slate-500': statusType==='info' }"></p>
+
           <!-- Results (shown after file load) -->
           <div x-show="fileLoaded" class="mt-5 flex flex-col gap-5">
-
-            <!-- Status -->
-            <p x-show="status" x-text="status" class="text-center text-sm"
-              :class="{ 'text-emerald-600': statusType==='ok', 'text-rose-500': statusType==='err', 'text-slate-500': statusType==='info' }"></p>
 
             <!-- Preview -->
             <div x-show="previewSrc" class="mt-2">

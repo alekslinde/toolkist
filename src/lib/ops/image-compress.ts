@@ -1,6 +1,6 @@
 import { type Op, type ParamValues, OpError } from './types';
 import {
-  decode, dimensionsOf, release, makeCanvas, encode, fitWithin,
+  decodeImage, dimensionsOf, release, makeCanvas, paintBackdrop, encode, fitWithin,
   isSvg, minifySvg, stem, MIME_BY_FORMAT,
 } from './image-core';
 
@@ -16,8 +16,8 @@ export const imageCompressOp: Op<CompressParams> = {
   id: 'image-compress',
 
   accepts: {
-    mime: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'],
-    ext: ['png', 'jpg', 'jpeg', 'webp', 'svg'],
+    mime: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'image/heic', 'image/heif'],
+    ext: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'heic', 'heif'],
   },
 
   produces: (p) => (p.format === 'svg' ? 'image/svg+xml' : MIME_BY_FORMAT[p.format] ?? 'image/jpeg'),
@@ -69,7 +69,7 @@ export const imageCompressOp: Op<CompressParams> = {
     }
 
     // ── Raster ───────────────────────────────────────────────────────────────
-    const src = await decode(input.bytes, input.type);
+    const src = await decodeImage(input.bytes, input.name, input.type);
     ctx?.onProgress?.(0.3);
 
     try {
@@ -78,6 +78,8 @@ export const imageCompressOp: Op<CompressParams> = {
       const resized = w !== sw || h !== sh;
 
       const handle = makeCanvas(w, h);
+      // JPEG has no alpha: without this, transparent regions come out black.
+      if (params.format === 'jpeg') paintBackdrop(handle, w, h);
       handle.ctx.drawImage(src as CanvasImageSource, 0, 0, w, h);
       ctx?.onProgress?.(0.6);
 
