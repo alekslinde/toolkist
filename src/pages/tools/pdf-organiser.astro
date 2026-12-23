@@ -187,23 +187,31 @@ const faq = [
 
   async function addFiles(files: File[]) {
     mergeBtn.disabled = true;
+    statusMsg.classList.add('hidden');
+    const failures: string[] = [];
     for (const file of files) {
       try {
         await loadFile(file);
       } catch (e: any) {
-        showStatus(`Failed to load "${file.name}": ${e.message}`, 'err');
+        // pdf-lib cannot decrypt, and copying encrypted pages yields blank ones.
+        const reason = /encrypt/i.test(e.message)
+          ? 'it is password-protected or restricted. Save an unprotected copy first.'
+          : e.message;
+        failures.push(`Failed to load "${file.name}": ${reason}`);
       }
     }
     setLoading(false);
     updateUI();
-    mergeBtn.disabled = false;
+    mergeBtn.disabled = !pages.length;
+    // Last, because updateUI() resets the status line when nothing loaded.
+    if (failures.length) showStatus(failures.join(' '), 'err');
   }
 
   async function loadFile(file: File) {
     await loadPdfJs();
     const bytes = new Uint8Array(await file.arrayBuffer());
 
-    const pdfLibDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const pdfLibDoc = await PDFDocument.load(bytes);
     const pdfjsDoc  = await pdfjsLib().getDocument({ data: bytes.slice() }).promise;
     const total     = pdfjsDoc.numPages;
     const shortName = file.name.replace(/\.pdf$/i, '').slice(0, 18);

@@ -148,7 +148,9 @@ This project uses **Tailwind CSS**. Follow the utility class patterns already us
 
 - **No server-side rendering.** Astro is configured for static output. All tool logic runs in the browser via `<script>` blocks.
 - **Alpine.js for some tools.** Where Alpine reactivity is used, the `MainLayout` loads it globally. Most tools use vanilla TypeScript in `<script>` blocks.
-- **CORS proxies (Brand Assets).** Uses `api.allorigins.win` and `api.codetabs.com`.
+- **CORS proxies (Brand Assets).** Tries the site directly, then `r.jina.ai` (no key,
+  about 20 requests a minute per visitor), then `api.allorigins.win` and
+  `api.codetabs.com`. The page-source fallback must keep working without any of them.
 
 ## Off limits
 

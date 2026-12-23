@@ -16,9 +16,9 @@ export const tools: Tool[] = [
     slug: 'image-compress',
     title: 'Image Compressor',
     shortTitle: 'Image Tools',
-    description: 'Compress PNG, JPG, WebP and SVG files in-browser with live before/after size comparison. No uploads.',
+    description: 'Compress PNG, JPG, WebP, SVG and HEIC files in-browser with live before/after size comparison. No uploads.',
     category: 'images',
-    tags: ['compress', 'PNG', 'JPG', 'WebP', 'SVG', 'optimise'],
+    tags: ['compress', 'PNG', 'JPG', 'WebP', 'SVG', 'HEIC', 'optimise'],
     icon: 'IMG',
   },
   {
@@ -27,7 +27,7 @@ export const tools: Tool[] = [
     shortTitle: 'Image Tools',
     description: 'Resize images to exact pixel dimensions with contain, cover, stretch or pad fit modes.',
     category: 'images',
-    tags: ['resize', 'dimensions', 'aspect ratio', 'PNG', 'JPG'],
+    tags: ['resize', 'dimensions', 'aspect ratio', 'PNG', 'JPG', 'HEIC'],
     icon: 'IMG',
   },
   {
@@ -36,7 +36,7 @@ export const tools: Tool[] = [
     shortTitle: 'Image Tools',
     description: 'Convert between PNG, JPEG, WebP, AVIF, SVG, HEIC and BMP. All processing happens locally.',
     category: 'images',
-    tags: ['convert', 'WebP', 'AVIF', 'HEIC', 'format', 'PNG'],
+    tags: ['convert', 'WebP', 'AVIF', 'HEIC', 'format', 'PNG', 'JPG'],
     icon: 'IMG',
   },
   {
@@ -88,7 +88,7 @@ export const tools: Tool[] = [
     slug: 'metadata-cleaner',
     title: 'Metadata Cleaner',
     shortTitle: 'Metadata Cleaner',
-    description: 'Strip EXIF, GPS, XMP and document metadata from JPG, PNG, WebP and PDF files. Detects metadata in HEIC and AVIF too. See exactly what was found and removed. No uploads.',
+    description: 'Strip EXIF, GPS, XMP and document metadata from JPG, PNG, WebP and PDF files. Converts HEIC and AVIF to clean JPGs. See exactly what was found and removed. No uploads.',
     category: 'images',
     tags: ['metadata', 'EXIF', 'GPS', 'privacy', 'strip', 'scrub', 'XMP', 'PDF', 'HEIC', 'AVIF'],
     icon: 'META',

@@ -1,6 +1,6 @@
 import { type Op, type ParamValues, OpError } from './types';
 import {
-  decode, dimensionsOf, release, makeCanvas, encode, placement,
+  decodeImage, dimensionsOf, release, makeCanvas, paintBackdrop, encode, placement,
   stem, MIME_BY_FORMAT, type FitMode,
 } from './image-core';
 
@@ -16,8 +16,8 @@ export const imageResizeOp: Op<ResizeParams> = {
   id: 'image-resize',
 
   accepts: {
-    mime: ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/bmp'],
-    ext: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'bmp'],
+    mime: ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/bmp', 'image/heic', 'image/heif'],
+    ext: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'bmp', 'heic', 'heif'],
   },
 
   produces: (p) => MIME_BY_FORMAT[p.format] ?? 'image/jpeg',
@@ -61,7 +61,7 @@ export const imageResizeOp: Op<ResizeParams> = {
     }
 
     ctx?.onProgress?.(0.1);
-    const src = await decode(input.bytes, input.type);
+    const src = await decodeImage(input.bytes, input.name, input.type);
     ctx?.onProgress?.(0.4);
 
     try {
@@ -71,12 +71,10 @@ export const imageResizeOp: Op<ResizeParams> = {
       // `pad` is the only mode that paints a backdrop; the rest leave the
       // canvas transparent, which PNG and WebP preserve and JPEG renders black.
       if (params.fit === 'pad') {
-        handle.ctx.fillStyle = params.padColor;
-        handle.ctx.fillRect(0, 0, tw, th);
+        paintBackdrop(handle, tw, th, params.padColor);
       } else if (params.format === 'jpeg') {
         // JPEG has no alpha: without this, transparent regions come out black.
-        handle.ctx.fillStyle = '#ffffff';
-        handle.ctx.fillRect(0, 0, tw, th);
+        paintBackdrop(handle, tw, th);
       }
 
       const { dx, dy, dw, dh } = placement(sw, sh, tw, th, params.fit as FitMode);

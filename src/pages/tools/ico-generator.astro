@@ -23,7 +23,7 @@ const cheatSheet = [
 
 const faq = [
   { question: 'Is my image uploaded?', answer: 'No. Canvas rendering, ICO packing, and ZIP assembly all run entirely in your browser. Nothing is sent to a server.' },
-  { question: 'What image formats are accepted?', answer: 'PNG, JPEG, and WebP. Square images work best — non-square inputs are scaled to fit each target size.' },
+  { question: 'What image formats are accepted?', answer: 'PNG, JPEG, WebP and HEIC. Square images work best — non-square inputs are scaled to fit each target size.' },
   { question: 'What does the ZIP contain?', answer: 'A favicon.ico (multi-size), individual PNGs for each selected size, a favicon.svg (with dark/light CSS media query if a dark variant is uploaded), apple-touch-icon.png (180×180) and PWA icons + manifest.json if checked, and a head-snippet.html with ready-to-paste <link> tags.' },
   { question: 'How does dark mode work?', answer: 'Upload a dark-mode variant image. The tool embeds both images in a favicon.svg using a CSS prefers-color-scheme media query. Supported in Chrome 93+, Firefox 81+, and Safari 15.4+.' },
   { question: 'Can I add custom sizes?', answer: 'Yes — type any size from 1 to 512 in the custom size box and press Enter or click Add.' },
@@ -54,9 +54,9 @@ const faq = [
           <!-- Drop zone -->
           <FileDropZone
             id="icoDropZone"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif"
             prompt="Drop an image here"
-            hint="PNG · JPG · WebP accepted"
+            hint="PNG · JPG · WebP · HEIC accepted"
           />
 
           <!-- Preview row -->
@@ -138,7 +138,7 @@ const faq = [
                 <span id="icoDarkZoneText" class="flex-1 text-xs text-slate-500">Drop dark variant or click to browse</span>
                 <canvas id="icoDarkPreview" width="24" height="24" class="hidden rounded" style="width:24px;height:24px;image-rendering:pixelated;border:1px solid #e2e8f0"></canvas>
                 <button id="icoDarkClear" class="hidden text-xs text-slate-400 hover:text-rose-500">✕</button>
-                <input id="icoDarkInput" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp" />
+                <input id="icoDarkInput" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" />
               </div>
             </div>
 
@@ -195,11 +195,16 @@ const faq = [
   import JSZip from 'jszip';
   import { extOf } from '@/lib/utils';
   import { wireDropZone } from '@/lib/file-dropzone';
+  import { loadImageElement } from '@/lib/ops/image-core';
 
   /* ── State ── */
   let icoImg: HTMLImageElement | null = null;
   let darkImg: HTMLImageElement | null = null;
   const customIcoSizes = new Set<number>();
+  // HEIC takes a moment to decode, so a slow load must not overwrite a newer
+  // choice. Each zone counts its own loads.
+  let loadSeq = 0;
+  let darkSeq = 0;
 
   /* ── Helpers ── */
   function showStatus(msg: string, type: 'ok' | 'err' | 'info') {
@@ -267,6 +272,7 @@ const faq = [
   wireDropZone('icoDropZone', {
     onFile: (file) => { loadFile(file); },
     onClear: () => {
+      loadSeq++;
       icoImg = null;
       document.getElementById('icoConvertBtn')!.setAttribute('disabled', '');
       document.getElementById('icoPreviewRow')!.classList.add('hidden');
@@ -277,23 +283,25 @@ const faq = [
     typeLabel: (file) => `${extOf(file.name).toUpperCase()} image`,
   });
 
-  function loadFile(file: File) {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        icoImg = img;
-        document.getElementById('icoConvertBtn')!.removeAttribute('disabled');
-        renderPreview(img);
-        document.getElementById('icoPreviewRow')!.classList.remove('hidden');
-        const controls = document.getElementById('icoControls')!;
-        controls.classList.remove('hidden');
-        controls.style.display = 'flex';
-        showStatus(`Loaded ${img.naturalWidth}×${img.naturalHeight}px — choose options and generate.`, 'info');
-      };
-      img.src = ev.target!.result as string;
-    };
-    reader.readAsDataURL(file);
+  async function loadFile(file: File) {
+    const seq = ++loadSeq;
+    icoImg = null;
+    document.getElementById('icoConvertBtn')!.setAttribute('disabled', '');
+    showStatus('Loading…', 'info');
+    try {
+      const img = await loadImageElement(file);
+      if (seq !== loadSeq) return;
+      icoImg = img;
+      document.getElementById('icoConvertBtn')!.removeAttribute('disabled');
+      renderPreview(img);
+      document.getElementById('icoPreviewRow')!.classList.remove('hidden');
+      const controls = document.getElementById('icoControls')!;
+      controls.classList.remove('hidden');
+      controls.style.display = 'flex';
+      showStatus(`Loaded ${img.naturalWidth}×${img.naturalHeight}px — choose options and generate.`, 'info');
+    } catch (e) {
+      if (seq === loadSeq) showStatus('✕ ' + (e as Error).message, 'err');
+    }
   }
 
   function renderPreview(img: HTMLImageElement) {
@@ -337,6 +345,7 @@ const faq = [
   darkInput.addEventListener('change', () => { if (darkInput.files?.[0]) loadDarkFile(darkInput.files[0]); });
   darkClearBtn.addEventListener('click', (e: Event) => {
     e.stopPropagation();
+    darkSeq++;
     darkImg = null;
     darkInput.value = '';
     document.getElementById('icoDarkZoneText')!.textContent = 'Drop dark variant or click to browse';
@@ -344,23 +353,22 @@ const faq = [
     darkClearBtn.classList.add('hidden');
   });
 
-  function loadDarkFile(file: File) {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        darkImg = img;
-        document.getElementById('icoDarkZoneText')!.textContent = file.name;
-        const preview = document.getElementById('icoDarkPreview') as HTMLCanvasElement;
-        const ctx = preview.getContext('2d')!;
-        ctx.clearRect(0, 0, 24, 24);
-        ctx.drawImage(img, 0, 0, 24, 24);
-        preview.classList.remove('hidden');
-        darkClearBtn.classList.remove('hidden');
-      };
-      img.src = ev.target!.result as string;
-    };
-    reader.readAsDataURL(file);
+  async function loadDarkFile(file: File) {
+    const seq = ++darkSeq;
+    try {
+      const img = await loadImageElement(file);
+      if (seq !== darkSeq) return;
+      darkImg = img;
+      document.getElementById('icoDarkZoneText')!.textContent = file.name;
+      const preview = document.getElementById('icoDarkPreview') as HTMLCanvasElement;
+      const ctx = preview.getContext('2d')!;
+      ctx.clearRect(0, 0, 24, 24);
+      ctx.drawImage(img, 0, 0, 24, 24);
+      preview.classList.remove('hidden');
+      darkClearBtn.classList.remove('hidden');
+    } catch (e) {
+      if (seq === darkSeq) showStatus('✕ Dark variant: ' + (e as Error).message, 'err');
+    }
   }
 
   /* ── Custom sizes ── */

@@ -45,33 +45,112 @@ export const IONIC_SEMANTIC_DEFAULTS: Record<string, string> = {
 
 /* ── Fetch helpers ── */
 
-export async function fetchViaProxy(url: string): Promise<string> {
-  for (const makeProxy of CORS_PROXIES) {
-    try {
-      const res = await fetch(makeProxy(url), { signal: AbortSignal.timeout(12000) });
-      if (!res.ok) continue;
-      const text = await res.text().catch(() => null);
-      if (!text) continue;
-      try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch {}
-      if (text.length > 100) return text;
-    } catch { /* try next */ }
-  }
-  throw new Error('Could not fetch the URL. The site may block external requests — try a different URL.');
+type RemoteKind = 'html' | 'text';
+interface Route { url: string; headers?: Record<string, string>; }
+
+/**
+ * Third parties that can read a page for us, in the order they are tried.
+ *
+ * Jina Reader is a maintained service that needs no key and allows about 20
+ * requests a minute per visitor. It loads the page in a real browser, so sites
+ * built with JavaScript work too. The free proxies are a backup.
+ */
+function routesFor(url: string, kind: RemoteKind): Route[] {
+  return [
+    { url: `https://r.jina.ai/${url}`, headers: { 'X-Return-Format': kind } },
+    ...CORS_PROXIES.map((make) => ({ url: make(url) })),
+  ];
 }
 
-export async function fetchCSSText(cssUrl: string, baseUrl: string): Promise<string> {
-  const abs = toAbsolute(cssUrl, baseUrl);
-  for (const makeProxy of CORS_PROXIES) {
+// Services that failed recently, by host. Free ones go down for days, and a
+// page can have several stylesheets: without this, each one waits out the
+// same dead host again.
+const hostDownUntil = new Map<string, number>();
+const HOST_RETRY_MS = 60_000;
+
+async function fetchText(route: Route, timeoutMs: number): Promise<{ text: string; status: number }> {
+  const res = await fetch(route.url, {
+    credentials: 'omit',
+    headers: route.headers,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  return { text: res.ok ? await res.text() : '', status: res.status };
+}
+
+/** Drop what must not reach a third party: a login in the address, and the
+ *  fragment, which some sites use for private tokens. */
+function withoutSecrets(url: string): string {
+  const u = new URL(url);
+  u.username = '';
+  u.password = '';
+  u.hash = '';
+  return u.href;
+}
+
+/**
+ * Fetch a page or stylesheet as text; '' when nothing worked.
+ *
+ * The site itself is asked first: some allow cross-origin reads, and then no
+ * third party sees the address.
+ */
+async function fetchRemote(rawUrl: string, kind: RemoteKind, timeoutMs: number, minLength: number): Promise<string> {
+  let url: string;
+  try { url = withoutSecrets(rawUrl); } catch { return ''; }
+
+  try {
+    const { text } = await fetchText({ url }, timeoutMs);
+    if (text.length > minLength) return text;
+  } catch { /* cross-origin reads not allowed, the usual case */ }
+
+  for (const route of routesFor(url, kind)) {
+    const host = new URL(route.url).host;
+    if ((hostDownUntil.get(host) ?? 0) > Date.now()) continue;
     try {
-      const res = await fetch(makeProxy(abs), { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) continue;
-      const text = await res.text().catch(() => null);
+      const { text, status } = await fetchText(route, timeoutMs);
+      if (status >= 500 || status === 429) hostDownUntil.set(host, Date.now() + HOST_RETRY_MS);
       if (!text) continue;
-      try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch {}
-      return text;
-    } catch { /* try next */ }
+      try { const json = JSON.parse(text); if (json?.contents) return json.contents; } catch { /* not the JSON wrapper */ }
+      if (text.length > minLength) return text;
+    } catch {
+      hostDownUntil.set(host, Date.now() + HOST_RETRY_MS);
+    }
   }
   return '';
+}
+
+export async function fetchPage(url: string): Promise<string> {
+  const html = await fetchRemote(url, 'html', 15_000, 100);
+  if (html) return html;
+  throw new Error('Could not fetch this page. The site may block outside requests, or the services that read it for us may be busy. Try again in a minute, or use the page source instead.');
+}
+
+// Pages of one site share stylesheets, so a crawl would otherwise spend the
+// per-minute allowance fetching the same file again and again.
+const cssCache = new Map<string, Promise<string>>();
+
+export function fetchCSSText(cssUrl: string, baseUrl: string): Promise<string> {
+  const abs = toAbsolute(cssUrl, baseUrl);
+  const cached = cssCache.get(abs);
+  if (cached) return cached;
+  const request = fetchRemote(abs, 'text', 10_000, 0).then((css) => {
+    if (!css) cssCache.delete(abs); // a failure is worth retrying
+    return css;
+  });
+  cssCache.set(abs, request);
+  return request;
+}
+
+/**
+ * The address a saved page came from, read from the page itself. Needed to
+ * resolve its relative links. '' when it does not say.
+ */
+export function pageAddressFrom(doc: Document): string {
+  const candidates = [
+    doc.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    doc.querySelector('meta[property="og:url"]')?.getAttribute('content'),
+    doc.querySelector('base[href]')?.getAttribute('href'),
+  ];
+  return candidates.find((c) => c && /^https?:\/\/[^/\s]+/i.test(c)) ?? '';
 }
 
 export function toAbsolute(href: string, base: string): string {
@@ -252,6 +331,8 @@ export function extractFontsFromCSS(css: string, googleFontLinks: string[]): Arr
   css.replace(/font-family\s*:\s*([^;}{]+)/gi, (_:string,val:string) => {
     val.split(',').forEach(part => {
       let name = part.trim().replace(/^['"]|['"]$/g,'').trim();
+      // `var(--font, Inter)` splits on its comma too, so either half can turn up.
+      if (/[()]/.test(name)) return;
       if (!name || /^(inherit|initial|unset|sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace|-apple-system|BlinkMacSystemFont|Arial|Helvetica|Georgia|Times|Verdana|Tahoma|Trebuchet|Impact)$/i.test(name)) return;
       if (!found.has(name)) found.set(name, { source:'Custom', role:'body' });
     });

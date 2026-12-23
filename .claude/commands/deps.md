@@ -24,6 +24,7 @@ Always run `npm run build` after any package change and open `npm run preview` t
 | `opentype.js` | Loaded in browser via `import`; test font-converter and font-inspector after upgrade |
 | `pdf-lib` | Loaded in browser via `import`; test pdf-compress after upgrade |
 | `jszip` | Used by xd-to-figma; test ZIP download after upgrade |
+| `svgo` | Built from source through an alias in `astro.config.mjs`, because `svgo/browser` bundles its own copies of its dependencies. `overrides` in `package.json` sets newer `css-select`, `css-what` and `domutils`; remove it once svgo asks for those versions itself. Test SVG Validator after upgrade |
 
 ## After a force-fix that introduces a major bump
 

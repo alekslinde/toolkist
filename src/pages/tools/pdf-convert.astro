@@ -7,14 +7,14 @@ import ToolSEO from '@/components/ToolSEO.astro';
 
 const tips = [
   { heading: 'PDF → Images', body: 'Render every page as PNG or JPG. Multiple pages are bundled into a ZIP file.' },
-  { heading: 'Images → PDF', body: 'Bundle PNG, JPG or WebP images into a PDF. Drag cards to reorder pages before building.' },
+  { heading: 'Images → PDF', body: 'Bundle PNG, JPG, WebP or HEIC images into a PDF. Drag cards to reorder pages before building.' },
   { heading: 'PDF → Text',   body: 'Extract embedded text into a copyable, downloadable .txt file.' },
   { heading: 'No uploads',   body: 'All conversions run locally in your browser — nothing ever leaves your device.' },
 ];
 
 const faq = [
   { question: 'Can I choose which PDF pages to export as images?', answer: 'All pages are exported currently. For multi-page PDFs the images are bundled into a ZIP, with each page numbered.' },
-  { question: 'What image formats are accepted for Images → PDF?', answer: 'PNG, JPEG and WebP. Each image becomes one page sized to its natural pixel dimensions.' },
+  { question: 'What image formats are accepted for Images → PDF?', answer: 'PNG, JPEG, WebP and HEIC. Each image becomes one page sized to its natural pixel dimensions.' },
   { question: 'Why is PDF → Text showing blank or partial content?', answer: 'Scanned PDFs store pages as raster images with no embedded text layer. Only digitally-created PDFs (not scans) can have their text extracted.' },
   { question: 'Are my files uploaded anywhere?', answer: 'No. All conversions run entirely in your browser using PDF.js and pdf-lib. Nothing is ever sent to a server.' },
   { question: 'Is there a page or file size limit?', answer: 'No hard limit, but very large PDFs or high-resolution images will take longer to process since everything runs in the browser.' },
@@ -116,8 +116,8 @@ const faq = [
             >
               <span class="mb-2 text-3xl text-slate-300" aria-hidden="true">↓</span>
               <p class="text-sm font-medium text-slate-700">Drop images here</p>
-              <p class="mt-1 text-xs text-slate-400">PNG, JPG or WebP · multiple accepted</p>
-              <input id="i2p-file" type="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple />
+              <p class="mt-1 text-xs text-slate-400">PNG, JPG, WebP or HEIC · multiple accepted</p>
+              <input id="i2p-file" type="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" multiple />
             </div>
 
             <div id="i2p-controls" class="hidden">
@@ -126,7 +126,7 @@ const faq = [
                 <div class="flex gap-2">
                   <label class="cursor-pointer rounded-md border border-slate-200 bg-surface px-3 py-1.5 text-xs text-slate-600 transition-colors hover:border-purple-300">
                     Add more
-                    <input id="i2p-add" type="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple />
+                    <input id="i2p-add" type="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" multiple />
                   </label>
                   <button id="i2p-clear" class="rounded-md border border-slate-200 bg-surface px-3 py-1.5 text-xs text-slate-500 transition-colors hover:border-rose-200 hover:text-rose-500">Clear all</button>
                 </div>
@@ -220,6 +220,7 @@ const faq = [
 <script>
   import { PDFDocument } from 'pdf-lib';
   import JSZip from 'jszip';
+  import { isHeic, toBrowserImage } from '@/lib/ops/image-core';
 
   // ── PDF.js loader ──────────────────────────────────────────────
   const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
@@ -431,24 +432,34 @@ const faq = [
   const i2pControls = document.getElementById('i2p-controls')!;
 
   async function i2pAddFiles(files: File[]) {
-    const valid = files.filter(f =>
-      /^image\/(png|jpeg|webp)$/.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name)
-    );
-    for (const file of valid) {
-      await new Promise<void>(resolve => {
+    let skipped = 0;
+    for (const original of files) {
+      const heic = isHeic(original.name, original.type);
+      const known = heic || /^image\/(png|jpeg|webp)$/.test(original.type) || /\.(png|jpe?g|webp)$/i.test(original.name);
+      if (!known) { skipped++; continue; }
+      if (heic) showSt('i2p-status', `Decoding ${original.name}…`, 'info');
+      try {
+        // A HEIC becomes a JPEG here, which the PDF then embeds as it is.
+        const file = await toBrowserImage(original);
         const url = URL.createObjectURL(file);
         const img = new Image();
-        img.onload = () => {
-          const entry: ImgEntry = { id: 'i' + imgNextId++, file, objectUrl: url, w: img.naturalWidth, h: img.naturalHeight };
-          imgEntries.push(entry);
-          i2pList.appendChild(makeImgCard(entry));
-          resolve();
-        };
-        img.onerror = () => { URL.revokeObjectURL(url); resolve(); };
         img.src = url;
-      });
+        try {
+          await img.decode();
+        } catch (e) {
+          URL.revokeObjectURL(url);
+          throw e;
+        }
+        const entry: ImgEntry = { id: 'i' + imgNextId++, file, objectUrl: url, w: img.naturalWidth, h: img.naturalHeight };
+        imgEntries.push(entry);
+        i2pList.appendChild(makeImgCard(entry));
+      } catch {
+        skipped++;
+      }
     }
-    if (valid.length) i2pUpdateUI();
+    if (imgEntries.length) i2pUpdateUI();
+    if (skipped) showSt('i2p-status', `✕ ${skipped} file${skipped !== 1 ? 's' : ''} skipped — unsupported or unreadable.`, 'err');
+    else document.getElementById('i2p-status')!.classList.add('hidden');
   }
 
   makeDropZone('i2p-drop', 'i2p-file', i2pAddFiles);

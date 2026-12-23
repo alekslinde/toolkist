@@ -17,7 +17,7 @@ const faq = [
   { question: 'Is my PDF uploaded anywhere?', answer: 'No. Compression happens entirely in your browser using pdf-lib. Your file never leaves your device.' },
   { question: 'How does compression work?', answer: 'The tool re-encodes embedded JPEG and PNG images at lower quality and smaller dimensions, strips metadata (for Screen/eBook/Printer levels), and reserialises the PDF using object streams.' },
   { question: 'Why is the output sometimes similar in size?', answer: 'Text-only PDFs have very little image data to compress. Savings are largest on PDFs with many embedded photographs.' },
-  { question: 'Is encryption supported?', answer: 'Encrypted PDFs are loaded with ignoreEncryption — content is processed but the output is unencrypted.' },
+  { question: 'Is encryption supported?', answer: 'No. Password-protected and permission-restricted PDFs are refused rather than processed, because they cannot be decrypted here. Save an unprotected copy first, then compress that.' },
 ];
 
 const levels = [

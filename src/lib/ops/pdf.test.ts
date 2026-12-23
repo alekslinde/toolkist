@@ -1,8 +1,10 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, it, expect } from 'vitest';
+import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { pdfCompressOp } from './pdf-compress';
-import { PDF_LEVELS, estimateLevelSize, pngDefilter } from './pdf-core';
+import { PDF_LEVELS, estimateLevelSize, imageChannels, pngDefilter, reencodedImageDict } from './pdf-core';
+import { runBatch, summarise } from './batch';
 import { accepts, defaultParams, chainableTo } from './types';
 import { OPS } from './index';
 
@@ -70,6 +72,58 @@ describe('pdf-compress op', () => {
     // the one valid next step, and it exists because it accepts application/pdf.
     const next = chainableTo(pdfCompressOp, { level: 'ebook' } as never, OPS).map((o) => o.id);
     expect(next).toEqual(['metadata-cleaner']);
+  });
+});
+
+describe('PDF image colour spaces', () => {
+  async function image(entries: Record<string, unknown>) {
+    const doc = await PDFDocument.create();
+    return { doc, dict: doc.context.obj(entries as never) as never };
+  }
+
+  it('relabels re-encoded grayscale as RGB', async () => {
+    // Canvas output is always RGB. Keeping the gray label rendered scans as
+    // noise, or blank, while the tool reported success.
+    const { doc, dict } = await image({ Filter: 'DCTDecode', ColorSpace: 'DeviceGray', BitsPerComponent: 8 });
+    expect(imageChannels(doc, dict)).toBe(1);
+    const out = reencodedImageDict(doc, dict, { bytes: new Uint8Array(5), width: 2, height: 3 });
+    expect(out.get(PDFName.of('ColorSpace'))?.toString()).toBe('/DeviceRGB');
+    expect(out.get(PDFName.of('Width'))?.toString()).toBe('2');
+  });
+
+  it('leaves alone colour spaces a canvas cannot represent', async () => {
+    for (const ColorSpace of ['DeviceCMYK', ['Indexed', 'DeviceRGB', 1, 'x'], ['Separation', 'Spot', 'DeviceRGB']]) {
+      const { doc, dict } = await image({ ColorSpace });
+      expect(imageChannels(doc, dict)).toBeNull();
+    }
+  });
+
+  it('leaves alone images with a colour-key mask or custom Decode', async () => {
+    for (const extra of [{ Mask: [0, 0] }, { Decode: [1, 0] }]) {
+      const { doc, dict } = await image({ ColorSpace: 'DeviceGray', ...extra });
+      expect(imageChannels(doc, dict)).toBeNull();
+    }
+  });
+
+  it('reads the channel count from an ICC profile', async () => {
+    for (const [N, want] of [[1, 1], [3, 3], [4, null]] as const) {
+      const doc = await PDFDocument.create();
+      const ref = doc.context.register(PDFRawStream.of(doc.context.obj({ N }) as never, new Uint8Array()));
+      const dict = doc.context.obj({ ColorSpace: ['ICCBased', ref] } as never) as never;
+      expect(imageChannels(doc, dict)).toBe(want);
+    }
+  });
+});
+
+describe('encrypted PDFs', () => {
+  it('are refused with an actionable message, never returned as processed', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    doc.context.trailerInfo.Encrypt = doc.context.register(doc.context.obj({ Filter: 'Standard', V: 1, R: 2 }));
+    const file = new File([await doc.save({ useObjectStreams: false }) as BlobPart], 'locked.pdf', { type: 'application/pdf' });
+    const summary = await runBatch(pdfCompressOp, [file], { level: 'default' });
+    expect(summary.items[0]).toMatchObject({ ok: false, code: 'ENCRYPTED_INPUT' });
+    expect(summarise(summary)).toMatch(/password-protected/);
   });
 });
 
@@ -155,13 +209,15 @@ describe('metadata-cleaner op', () => {
     // Their container cannot be safely rewritten in the browser. Handing back
     // a file called "_clean" that still carries its GPS tags would be worse
     // than refusing, because the user would stop worrying about it.
-    const { metadataCleanOp } = await import('./metadata-clean');
+    const { metadataCleanOp, lastReport } = await import('./metadata-clean');
     const heic = new Uint8Array(32);
     // ftyp box declaring 'heic'
     heic.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63], 0);
     await expect(
       metadataCleanOp.run({ bytes: heic, name: 'IMG.heic', type: 'image/heic' }, {}),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_TYPE' });
+    // The page still needs to show what was found and offer to convert.
+    expect(lastReport.get('IMG.heic')).toMatchObject({ changed: false, detectOnly: true });
   });
 
   it('rejects a type it cannot read', async () => {

@@ -80,6 +80,9 @@ const schemas = tool
   <meta property="og:title"       content={ogTitle} />
   <meta property="og:description" content={ogDescription} />
   <meta property="og:image"       content="https://toolkist.app/og.png" />
+  <meta property="og:image:width"  content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt"    content="Toolkist: free tools that run entirely in your browser" />
   <meta property="og:locale"      content="en_GB" />
   <meta property="og:site_name"   content="Toolkist" />
 
@@ -262,9 +265,11 @@ const schemas = tool
     <footer class="mt-auto border-t border-white/10 bg-sidebar px-(--gutter) py-8 text-center">
       <section class="mx-auto max-w-xl text-sm leading-relaxed ">
         <p class="text-on-dark-dim">Built by <a href="https://alekslinde.com/" class="text-purple-400 hover:text-purple-300 transition-colors">Aleks Linde</a>.</p>
-        <p class="text-on-dark-dim">All tools run entirely in your browser — nothing is uploaded to a server.</p>
+        <p class="text-on-dark-dim">Your files are processed in your browser, never uploaded to us.</p>
         <p class="text-on-dark-dim">
           <a href="/legal" class="text-on-dark-dim underline underline-offset-2 hover:text-purple-300 transition-colors">Legal &amp; Disclaimer</a>
+          <span class="mx-2 text-on-dark-faint" aria-hidden="true">·</span>
+          <a href="/legal#privacy" class="text-on-dark-dim underline underline-offset-2 hover:text-purple-300 transition-colors">Privacy &amp; opt-out</a>
           <span class="mx-2 text-on-dark-faint" aria-hidden="true">·</span>
           <a href="/health" class="text-on-dark-dim underline underline-offset-2 hover:text-purple-300 transition-colors">Tool health</a>
           <span class="mx-2 text-on-dark-faint" aria-hidden="true">·</span>
@@ -301,10 +306,6 @@ const schemas = tool
         requestAnimationFrame(step);
       }
 
-      function track(key) {
-        fetch('/u?k=' + key, { method: 'POST' }).catch(function () {});
-      }
-
       // ── Per-page setup (re-runs on every View Transition) ────────────────────
       function setup() {
         var btn     = document.getElementById('mob-open');
@@ -328,11 +329,6 @@ const schemas = tool
         overlay && overlay.addEventListener('click', closeMenu);
         menu && menu.querySelectorAll('a').forEach(function (a) {
           a.addEventListener('click', closeMenu);
-        });
-
-        // Social click tracking
-        document.querySelectorAll('[data-track]').forEach(function (el) {
-          el.addEventListener('click', function () { track(el.dataset.track); });
         });
 
         // Theme switcher: system (follows the OS) / light / dark, persisted.
@@ -364,12 +360,6 @@ const schemas = tool
           });
         });
         paintTheme();
-
-        // Page-view tracking: fire on tool pages only
-        var pvMatch = window.location.pathname.match(/^\/tools\/([a-z][a-z0-9-]*)$/);
-        if (pvMatch) {
-          fetch('/pv?s=' + pvMatch[1], { method: 'POST' }).catch(function () {});
-        }
 
         // Same-page hash scroll: intercept /#section links only when the target
         // exists in the current DOM (i.e. we are already on the home page).
@@ -475,6 +465,19 @@ const schemas = tool
         btn     && btn.setAttribute('aria-expanded', 'false');
       });
     }());
+  </script>
+
+  <script>
+    import { countClick, countPageView } from '@/lib/telemetry';
+
+    document.addEventListener('astro:page-load', () => {
+      countPageView(window.location.pathname);
+      document.querySelectorAll<HTMLElement>('[data-track]').forEach((el) => {
+        if (el.dataset.wired) return;
+        el.dataset.wired = 'true';
+        el.addEventListener('click', () => countClick(el.dataset.track!));
+      });
+    });
   </script>
 
 </body>

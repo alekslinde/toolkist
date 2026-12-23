@@ -105,6 +105,25 @@ function download(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Run `op` over `files` and download what succeeds, zipped when there are
+ *  several. */
+export async function runAndDownload(
+  op: Op<ParamValues>,
+  files: File[],
+  params: ParamValues,
+  onProgress?: NonNullable<Parameters<typeof runBatch>[3]>['onProgress'],
+): Promise<BatchSummary & { zipped: boolean }> {
+  const summary = await runBatch(op, files, params, { onProgress });
+  const successes = summary.items.filter((i) => i.ok && i.output);
+  const zipped = shouldZip(successes.length);
+  if (zipped) {
+    download(await zipOutputs(summary.items, `${op.id}.zip`), `${op.id}-${successes.length}-files.zip`);
+  } else {
+    for (const item of successes) download(item.output!.blob, item.output!.name);
+  }
+  return { ...summary, zipped };
+}
+
 /**
  * Wire a batch UI.
  *
@@ -245,26 +264,19 @@ export function wireBatchUi(prefix: string, opts: BatchUiOptions): BatchUi {
       const params = opts.getParams();
 
       try {
-        const summary = await runBatch(opts.op, files, params, {
-          onProgress: ({ done, total, current }) => {
-            if (!progressEl) return;
-            // A count, not a spinner: with forty files a spinner reads as a hang.
-            progressEl.textContent = current
-              ? `${done} / ${total} — ${current}`
-              : `${done} / ${total}`;
-          },
+        const summary = await runAndDownload(opts.op, files, params, ({ done, total, current }) => {
+          if (!progressEl) return;
+          // A count, not a spinner: with forty files a spinner reads as a hang.
+          progressEl.textContent = current
+            ? `${done} / ${total} — ${current}`
+            : `${done} / ${total}`;
         });
 
-        const successes = summary.items.filter((i) => i.ok && i.output);
-
-        if (successes.length === 0) {
+        if (summary.succeeded === 0) {
           setStatus(summarise(summary), 'err');
-        } else if (shouldZip(successes.length)) {
-          const zip = await zipOutputs(summary.items, `${opts.op.id}.zip`);
-          download(zip, `${opts.op.id}-${successes.length}-files.zip`);
+        } else if (summary.zipped) {
           setStatus(`${summarise(summary)} — downloaded as ZIP.`, summary.failed ? 'info' : 'ok');
         } else {
-          for (const item of successes) download(item.output!.blob, item.output!.name);
           setStatus(summarise(summary), summary.failed ? 'info' : 'ok');
         }
 

@@ -1,6 +1,6 @@
 # Toolkist
 
-A collection of free, privacy-first developer tools that run entirely in the browser. No uploads, no accounts, no data ever leaves your device.
+A collection of free, privacy-first developer tools that run in the browser. No file uploads and no accounts. The site keeps simple usage counts and error codes, which you can turn off, and uses Cloudflare Web Analytics; see [Privacy](https://toolkist.app/legal#privacy) for exactly what is sent.
 
 Live at **[toolkist.app](https://toolkist.app)**
 

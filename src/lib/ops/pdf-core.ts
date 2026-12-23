@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFDict, PDFString, PDFRawStream, PDFRef } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFName, PDFDict, PDFNumber, PDFString, PDFRawStream, PDFRef } from 'pdf-lib';
 
 /**
  * PDF compression internals.
@@ -68,6 +68,64 @@ function collectImgRefs(pdfDoc: any, node: any, visited: Set<string>, depth: num
   return refs;
 }
 
+/**
+ * Channels per pixel for an image this module can safely re-encode, or null
+ * when the original must be left alone.
+ *
+ * The canvas only understands plain gray and RGB. Indexed, CMYK, Separation
+ * and Lab samples mean something else, so re-encoding them changes the
+ * picture. Colour spaces are resolved structurally: matching on the text
+ * "RGB" also matches an Indexed palette *based on* RGB.
+ */
+export function imageChannels(pdfDoc: PDFDocument, dict: PDFDict): 1 | 3 | null {
+  // A colour-key mask or custom Decode is expressed in the original samples
+  // and would no longer line up after re-encoding.
+  if (dict.lookup(PDFName.of('Mask')) instanceof PDFArray) return null;
+  if (dict.has(PDFName.of('Decode'))) return null;
+
+  const cs = dict.lookup(PDFName.of('ColorSpace'));
+  const name = (cs instanceof PDFArray ? cs.lookup(0) : cs)?.toString();
+  switch (name) {
+    case '/DeviceGray':
+    case '/CalGray':
+      return 1;
+    case '/DeviceRGB':
+    case '/CalRGB':
+      return 3;
+    case '/ICCBased': {
+      const profile = pdfDoc.context.lookup((cs as PDFArray).get(1));
+      if (!(profile instanceof PDFRawStream)) return null;
+      const n = profile.dict.lookup(PDFName.of('N'));
+      const count = n instanceof PDFNumber ? n.asNumber() : 0;
+      return count === 1 || count === 3 ? count : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The image dictionary for a stream replaced by canvas output. A canvas
+ * always writes three-channel 8-bit JPEG whatever went in, so the colour
+ * space has to say so: a gray label on RGB data renders as noise.
+ */
+export function reencodedImageDict(
+  pdfDoc: PDFDocument,
+  source: PDFDict,
+  result: { bytes: Uint8Array; width: number; height: number },
+): PDFDict {
+  const dict = pdfDoc.context.obj({}) as PDFDict;
+  for (const [key, value] of source.entries()) dict.set(key, value);
+  dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+  dict.set(PDFName.of('Length'), pdfDoc.context.obj(result.bytes.length));
+  dict.set(PDFName.of('Width'), pdfDoc.context.obj(result.width));
+  dict.set(PDFName.of('Height'), pdfDoc.context.obj(result.height));
+  dict.set(PDFName.of('ColorSpace'), PDFName.of('DeviceRGB'));
+  dict.set(PDFName.of('BitsPerComponent'), pdfDoc.context.obj(8));
+  dict.delete(PDFName.of('DecodeParms'));
+  return dict;
+}
+
 async function inflateBytes(bytes: Uint8Array): Promise<Uint8Array> {
   const ds = new (DecompressionStream as any)('deflate');
   const wr = ds.writable.getWriter(), rd = ds.readable.getReader();
@@ -105,12 +163,8 @@ export function pngDefilter(raw: Uint8Array, w: number, h: number, bpp: number):
   return out;
 }
 
-async function reencodeFlate(stream: any, w: number, h: number, quality: number, maxPx: number): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
-  const csStr = (stream.dict.get(PDFName.of('ColorSpace')) ?? '').toString();
-  const isGray = csStr === '/DeviceGray' || csStr.includes('Gray');
-  const isRGB  = csStr === '/DeviceRGB'  || csStr.includes('RGB') || csStr === '';
-  if (!isGray && !isRGB) return null;
-  const channels = isGray ? 1 : 3;
+async function reencodeFlate(stream: any, channels: 1 | 3, w: number, h: number, quality: number, maxPx: number): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
+  const isGray = channels === 1;
   if (parseInt(stream.dict.get(PDFName.of('BitsPerComponent'))?.toString() || '8', 10) !== 8) return null;
 
   const dpRaw = stream.dict.get(PDFName.of('DecodeParms'));
@@ -183,7 +237,9 @@ function reencodeJpeg(jpegBytes: Uint8Array, origW: number, origH: number, quali
 
 export async function compressPdf(bytes: Uint8Array, levelKey: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array> {
   const cfg = PDF_LEVELS[levelKey];
-  const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  // Encrypted input must throw. pdf-lib cannot decrypt, so ignoring the flag
+  // writes still-encrypted streams into the output and the pages come out blank.
+  const pdfDoc = await PDFDocument.load(bytes);
 
   if (cfg.strip) {
     try {
@@ -232,24 +288,16 @@ export async function compressPdf(bytes: Uint8Array, levelKey: string, onProgres
       const h = parseInt(stream.dict.get(PDFName.of('Height'))?.toString() || '0', 10);
       if (!w || !h) continue;
 
+      const channels = imageChannels(pdfDoc, stream.dict);
+      if (!channels) continue;
+
       try {
         const result = isJpeg
           ? await reencodeJpeg(stream.contents, w, h, cfg.imgQ, cfg.maxPx)
-          : await reencodeFlate(stream, w, h, cfg.imgQ, cfg.maxPx);
+          : await reencodeFlate(stream, channels, w, h, cfg.imgQ, cfg.maxPx);
         if (!result || result.bytes.length >= stream.contents.length) continue;
 
-        const newDict = pdfDoc.context.obj({});
-        stream.dict.entries().forEach(([k, v]: [any, any]) => newDict.set(k, v));
-        newDict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
-        newDict.set(PDFName.of('Length'), pdfDoc.context.obj(result.bytes.length));
-        newDict.set(PDFName.of('Width'),  pdfDoc.context.obj(result.width));
-        newDict.set(PDFName.of('Height'), pdfDoc.context.obj(result.height));
-        newDict.delete(PDFName.of('DecodeParms'));
-        if (isFlate) {
-          newDict.set(PDFName.of('ColorSpace'),       PDFName.of('DeviceRGB'));
-          newDict.set(PDFName.of('BitsPerComponent'), pdfDoc.context.obj(8));
-        }
-
+        const newDict = reencodedImageDict(pdfDoc, stream.dict, result);
         pdfDoc.context.assign(ref, PDFRawStream.of(newDict, result.bytes));
       } catch { /* leave original */ }
     }

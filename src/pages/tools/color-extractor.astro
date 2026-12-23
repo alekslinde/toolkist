@@ -45,9 +45,9 @@ const faq = [
           <!-- Drop zone -->
           <FileDropZone
             id="dropZone"
-            accept="image/*"
+            accept="image/*,.heic,.heif"
             prompt="Drop an image here"
-            hint="PNG · JPG · WebP · GIF accepted"
+            hint="PNG · JPG · WebP · GIF · HEIC accepted"
           />
 
           <!-- Results -->
@@ -124,12 +124,14 @@ const faq = [
   let currentPixels: RGB[] = [];
   let currentColors: RGB[] = [];
   let currentCount = 6;
+  let loadSeq = 0;
   let currentFmt: 'HEX' | 'RGB' | 'HSL' = 'HEX';
   /* ── Color conversions (tuple wrappers over shared @/lib/color) ── */
   import { rgbToHex as rgbToHexFn, isLight as isLightFn } from '@/lib/color';
   import { extOf, copyWithFeedback } from '@/lib/utils';
   import { toCssVars, toJson, type ColorToken } from '@/lib/color-tokens';
-  import { wireDropZone } from '@/lib/file-dropzone';
+  import { wireDropZone, showZoneNotice } from '@/lib/file-dropzone';
+  import { loadImageElement } from '@/lib/ops/image-core';
   function rgbToHex([r, g, b]: RGB): string {
     return rgbToHexFn(r, g, b);
   }
@@ -303,6 +305,7 @@ const faq = [
   wireDropZone('dropZone', {
     onFile: (file) => { loadFile(file); },
     onClear: () => {
+      loadSeq++;
       currentImg = null;
       currentPixels = [];
       const results = document.getElementById('results')!;
@@ -312,22 +315,21 @@ const faq = [
     typeLabel: (file) => `${extOf(file.name).toUpperCase()} image`,
   });
 
-  function loadFile(file: File) {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        currentImg = img;
-        currentPixels = getPixels(img);
-        (document.getElementById('imgPreview') as HTMLImageElement).src = ev.target!.result as string;
-        const results = document.getElementById('results')!;
-        results.classList.remove('hidden');
-        results.classList.add('flex', 'flex-col');
-        extract();
-      };
-      img.src = ev.target!.result as string;
-    };
-    reader.readAsDataURL(file);
+  async function loadFile(file: File) {
+    const seq = ++loadSeq;
+    try {
+      const img = await loadImageElement(file);
+      if (seq !== loadSeq) return; // replaced or cleared while decoding
+      currentImg = img;
+      currentPixels = getPixels(img);
+      (document.getElementById('imgPreview') as HTMLImageElement).src = img.src;
+      const results = document.getElementById('results')!;
+      results.classList.remove('hidden');
+      results.classList.add('flex', 'flex-col');
+      extract();
+    } catch (e) {
+      if (seq === loadSeq) showZoneNotice(document.getElementById('dropZone')!, (e as Error).message);
+    }
   }
 
   /* ── Count pills ── */

@@ -2,10 +2,16 @@
 
 ## How Toolkist handles your data
 
-Every tool in Toolkist runs entirely in your browser. There is no backend file processing — images, PDFs, fonts, JWTs, and any other input you give a tool never leave your device. The only server-side components are:
+Toolkist's tools process your input in your browser. There is no backend file processing — images, PDFs, fonts and JWTs you give a tool are not uploaded. These are the exceptions and the server-side components:
 
-- A Cloudflare Worker that serves static assets and a `/u` usage-counter endpoint (Durable Objects) — this stores anonymous hit counts, not tool input or output.
-- The Brand Assets Extractor, which fetches a URL you supply through a third-party CORS proxy (`api.allorigins.win` / `api.codetabs.com`) so it can read that site's markup from the browser. Only the URL you enter is sent; file uploads are never involved.
+- A Cloudflare Worker that serves static assets and keeps usage totals (`/u`, `/pv`) — a number per tool, with nothing about the visitor.
+- Error events (`/ev`) from some tools: an error code, tool name, size range, file type, duration and browser family, stored with a shortened hash of the IP address and deleted after 90 days. Never file contents, filenames or messages.
+- The Prompt Token Saver's "Report it" form (`/feedback`), which sends the prompt, the compressed result and any note, only when submitted.
+- Links pasted into an upload area, which are fetched directly and then, if that fails, through a third-party proxy (`api.allorigins.win`, then `api.codetabs.com`).
+- The Brand Assets Extractor, which fetches a URL you supply, directly where the site allows it and otherwise through a third party (`r.jina.ai`, then `api.allorigins.win` / `api.codetabs.com`), so it can read that site's markup from the browser. The page URL you enter, and those of its stylesheets, are sent; page source you paste or load is read in the browser; file uploads are never involved.
+- Cloudflare Web Analytics, added to every page by Cloudflare: page address, referrer, load timings, and browser and operating system versions. It sets no cookies.
+
+Usage totals and error events can be turned off at [toolkist.app/legal#privacy](https://toolkist.app/legal#privacy), and are off when the browser sends Do Not Track or Global Privacy Control. Neither stops Cloudflare Web Analytics.
 
 If you find a tool sending data somewhere it shouldn't, that's a security bug — please report it (see below).
 
@@ -33,4 +39,4 @@ In scope:
 
 Out of scope:
 - The JWT decoder not verifying signatures — this is intentional (decode-only, documented on the page).
-- Third-party CORS proxy behavior for Brand Assets Extractor (report upstream to the proxy operator).
+- Behavior of the third-party services Brand Assets Extractor fetches through (report upstream to the operator).

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
@@ -18,6 +18,50 @@ import { shouldZip, summarise, ZIP_THRESHOLD, MAX_BATCH_FILES } from './batch';
 // These tests run in node, with no canvas. That is the point of the refactor:
 // the geometry, naming, acceptance and chaining logic are all testable without
 // a browser, where previously they only existed inside a page's <script>.
+
+describe('HEIC', () => {
+  it('is accepted by every image op', () => {
+    const ops = [imageCompressOp, imageResizeOp, imageConvertOp];
+    for (const op of ops) {
+      expect(accepts(op as never, { name: 'IMG_0001.HEIC', type: '' }), op.id).toBe(true);
+      expect(accepts(op as never, { name: 'photo', type: 'image/heif' }), op.id).toBe(true);
+    }
+  });
+});
+
+describe('transparent images saved as JPEG', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  // JPEG stores no alpha, so anything not painted first comes out black.
+  async function drawCalls(op: Op<never>, format: string): Promise<string[]> {
+    const calls: string[] = [];
+    const ctx = {
+      fillStyle: '',
+      fillRect() { calls.push(`fill ${this.fillStyle}`); },
+      drawImage() { calls.push('draw'); },
+    };
+    vi.stubGlobal('HTMLImageElement', class {});
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4, height: 4 }));
+    vi.stubGlobal('OffscreenCanvas', class {
+      getContext() { return ctx; }
+      async convertToBlob({ type }: { type: string }) { return new Blob(['x'], { type }); }
+    });
+    await op.run(
+      { bytes: new Uint8Array(8), name: 'logo.png', type: 'image/png' },
+      { ...defaultParams(op.params), format } as never,
+    );
+    return calls;
+  }
+
+  for (const op of [imageCompressOp, imageResizeOp, imageConvertOp] as unknown as Op<never>[]) {
+    it(`${op.id} paints white behind a JPEG`, async () => {
+      expect(await drawCalls(op, 'jpeg')).toEqual(['fill #ffffff', 'draw']);
+    });
+    it(`${op.id} keeps transparency in a PNG`, async () => {
+      expect(await drawCalls(op, 'png')).toEqual(['draw']);
+    });
+  }
+});
 
 describe('op declarations', () => {
   it('every op has a distinct id', () => {

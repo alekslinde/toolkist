@@ -1,12 +1,12 @@
 ---
 import MainLayout from '@/layouts/MainLayout.astro';
 
-const EFFECTIVE_DATE = '26 May 2026';
+const EFFECTIVE_DATE = '24 December 2026';
 ---
 
 <MainLayout
   title="Legal & Disclaimer — Toolkist"
-  description="Terms of use, disclaimer, and legal notice for Toolkist."
+  description="Terms of use, privacy details, telemetry opt-out and legal notice for Toolkist."
 >
   <main class="mx-auto max-w-3xl px-(--gutter) py-14">
 
@@ -22,13 +22,53 @@ const EFFECTIVE_DATE = '26 May 2026';
         <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">1. About this platform</h2>
         <p>
           Toolkist (<strong>toolkist.app</strong>) is a free, browser-based utility suite operated by Aleks Linde as a personal project.
-          All tools execute entirely on your device using client-side JavaScript. <strong>No files, data, or personal information are ever transmitted to or stored on any server operated by this platform.</strong>
+          The tools process your files on your device using client-side JavaScript. <strong>Your files are never uploaded to a server operated by this platform.</strong> Section 2 lists what is sent.
         </p>
       </section>
 
       <!-- 2 -->
+      <section id="privacy" class="scroll-mt-20">
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">2. Privacy &amp; opt-out</h2>
+        <p class="mb-3">
+          Your files are processed in your browser and are never uploaded to us. There are no accounts, and our code sets no cookies.
+          The site does send and store the following:
+        </p>
+        <ul class="list-disc space-y-2 pl-5">
+          <li><strong>Usage totals.</strong> Opening a tool page, or clicking our GitHub link, adds one to a running total. We store the number and nothing about you.</li>
+          <li><strong>Error events.</strong> Some tools report when something goes wrong: an error code, the tool, a file size range, the file type, how long it took and your browser family. Never the file, its name or its contents. Each event is stored with a shortened hash of your IP address, used to limit abuse and to estimate how many people hit a problem. It is a pseudonym, not full anonymity. Events are deleted after 90 days.</li>
+          <li><strong>“This helped me”.</strong> Clicking it adds one to that tool's total.</li>
+          <li><strong>Prompt Token Saver reports.</strong> Only if you submit the “Report it” form, we store your prompt, the compressed result, your note and the same kind of IP hash. These have no automatic deletion date.</li>
+        </ul>
+
+        <div class="mt-5 rounded-xl border border-slate-200 bg-surface p-5">
+          <label class="flex items-start gap-3">
+            <input id="telemetryToggle" type="checkbox" class="mt-1 accent-purple-500" aria-describedby="telemetryHelp telemetryStatus" disabled />
+            <span class="font-medium text-slate-900">Share usage totals and error events</span>
+          </label>
+          <p id="telemetryHelp" class="mt-2 text-xs text-slate-500">
+            Untick to stop both. It does not stop Cloudflare Web Analytics, described below. The choice is saved in this browser only, so clearing site data resets it. It does not affect the two buttons above that you press yourself.
+          </p>
+          <p id="telemetryStatus" role="status" class="mt-2 text-xs text-slate-700"></p>
+          <noscript><p class="mt-2 text-xs text-slate-700">JavaScript is off, so neither is being sent.</p></noscript>
+        </div>
+
+        <p class="mb-3 mt-5">Some features contact other companies, which receive your IP address as any website does. The switch above does not affect these:</p>
+        <ul class="list-disc space-y-2 pl-5">
+          <li><strong>Cloudflare</strong> hosts the site and handles every request to it.</li>
+          <li><strong>Cloudflare Web Analytics</strong> measures visits and page speed on every page. A script sends Cloudflare the page address, the page you came from, loading times, and technical details such as your browser and operating system versions. Cloudflare also works out your country and device type. It sets no cookies, and Cloudflare says it discards your IP address and does not track individuals. We see totals for up to six months. Our switch and your browser’s Do Not Track or Global Privacy Control setting do not stop it; a content blocker that blocks <code>static.cloudflareinsights.com</code> does. See <a href="https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/" target="_blank" rel="noopener noreferrer" class="text-purple-600 underline">what Cloudflare collects</a>.</li>
+          <li><strong>Google Fonts</strong> supplies the site's typefaces on every page.</li>
+          <li><strong>cdnjs</strong> supplies code libraries for some PDF and code tools. Your files and code are not sent to it.</li>
+          <li><strong>Jina Reader</strong> reads pages for Brand Assets. When you enter an address, we try the site directly first. If the site does not allow that, we send the address to Jina, which loads the page and its stylesheets and returns them. Jina may keep a cached copy. See <a href="https://jina.ai/legal/" target="_blank" rel="noopener noreferrer" class="text-purple-600 underline">Jina’s terms and privacy policy</a>.</li>
+          <li><strong>AllOrigins and CodeTabs</strong> are public proxies. They are the backup if Jina cannot read a page. If you paste a link into an upload area, we try it directly first and, if that fails, send it to them. Avoid entering private links in either place.</li>
+        </ul>
+        <p class="mt-3">
+          Your browser also stores your preferences, such as theme and tool settings, on your own device.
+        </p>
+      </section>
+
+      <!-- 3 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">2. User responsibility for uploaded content</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">3. User responsibility for content</h2>
         <p class="mb-3">
           You are solely responsible for any files or content you process using this platform. By using these tools you represent and warrant that:
         </p>
@@ -38,14 +78,14 @@ const EFFECTIVE_DATE = '26 May 2026';
           <li>You will not use this platform to process content that is unlawful, defamatory, infringing, or otherwise objectionable.</li>
         </ul>
         <p class="mt-3">
-          Because all processing occurs locally in your browser, this platform has no visibility into, and exercises no control over, the content you choose to process.
+          Because files are processed locally in your browser, this platform does not see, and exercises no control over, the files you choose to process.
           Responsibility for lawful use rests entirely with you.
         </p>
       </section>
 
-      <!-- 3 -->
+      <!-- 4 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">3. Intellectual property &amp; copyright</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">4. Intellectual property &amp; copyright</h2>
         <p class="mb-3">
           Many font files, images, PDFs, and other assets are protected by copyright and may be subject to licence restrictions that limit conversion, redistribution, or modification.
           Converting a font from WOFF to TTF, for example, does not grant you any rights beyond those already conferred by the original licence.
@@ -56,9 +96,9 @@ const EFFECTIVE_DATE = '26 May 2026';
         </p>
       </section>
 
-      <!-- 4 -->
+      <!-- 5 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">4. Open-source software</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">5. Open-source software</h2>
         <p class="mb-3">
           The source code for this platform is made available on GitHub under the <strong>MIT Licence</strong>.
           You are free to use, copy, modify, merge, publish, distribute, sublicence, and sell copies of the software, subject to the conditions of that licence.
@@ -73,9 +113,9 @@ const EFFECTIVE_DATE = '26 May 2026';
         </p>
       </section>
 
-      <!-- 5 -->
+      <!-- 6 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">5. No warranty</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">6. No warranty</h2>
         <p>
           This platform and all tools it provides are offered <strong>"as is" and "as available"</strong>, without warranty of any kind — express, implied, or statutory —
           including but not limited to warranties of merchantability, fitness for a particular purpose, accuracy, completeness, or non-infringement.
@@ -84,9 +124,9 @@ const EFFECTIVE_DATE = '26 May 2026';
         </p>
       </section>
 
-      <!-- 6 -->
+      <!-- 7 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">6. Limitation of liability</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">7. Limitation of liability</h2>
         <p>
           To the maximum extent permitted by applicable law, Aleks Linde and any contributors to this platform shall not be liable for any direct, indirect, incidental, special,
           consequential, or exemplary damages arising out of or in connection with your use of, or inability to use, this platform or its tools —
@@ -96,19 +136,19 @@ const EFFECTIVE_DATE = '26 May 2026';
         </p>
       </section>
 
-      <!-- 7 -->
+      <!-- 8 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">7. Third-party services</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">8. Third-party services</h2>
         <p>
-          This platform uses Cloudflare for hosting and edge compute.
-          This service has its own terms of use and privacy policy.
+          This platform relies on the third-party services listed in section 2.
+          Each has its own terms of use and privacy policy.
           This platform is not affiliated with, endorsed by, or sponsored by any third-party service provider referenced herein.
         </p>
       </section>
 
-      <!-- 8 -->
+      <!-- 9 -->
       <section>
-        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">8. Changes to this notice</h2>
+        <h2 class="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">9. Changes to this notice</h2>
         <p>
           This legal notice may be updated from time to time. Material changes will be reflected in a revised effective date at the top of this page.
           Continued use of the platform after a change constitutes acceptance of the updated terms.
@@ -123,3 +163,32 @@ const EFFECTIVE_DATE = '26 May 2026';
 
   </main>
 </MainLayout>
+
+<script>
+  import { hasOptedOut, setOptOut, signalsNoTracking } from '@/lib/telemetry';
+
+  document.addEventListener('astro:page-load', () => {
+    const toggle = document.getElementById('telemetryToggle') as HTMLInputElement | null;
+    const status = document.getElementById('telemetryStatus');
+    if (!toggle || !status || toggle.dataset.wired) return;
+    toggle.dataset.wired = 'true';
+
+    if (signalsNoTracking()) {
+      toggle.checked = false;
+      status.textContent = 'Off, because your browser asks sites not to track you. Cloudflare Web Analytics, described below, still runs.';
+      return; // stays disabled: the browser setting always wins
+    }
+
+    toggle.disabled = false;
+    toggle.checked = !hasOptedOut();
+    status.textContent = toggle.checked ? 'Currently on.' : 'Currently off.';
+
+    toggle.addEventListener('change', () => {
+      const saved = setOptOut(!toggle.checked);
+      toggle.checked = !hasOptedOut();
+      status.textContent = !saved
+        ? 'Your browser blocked saving this choice, so it has not changed.'
+        : toggle.checked ? 'Saved. Sharing is on.' : 'Saved. Sharing is off.';
+    });
+  });
+</script>

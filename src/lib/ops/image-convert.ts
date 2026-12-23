@@ -1,30 +1,12 @@
 import { type Op, type ParamValues, OpError } from './types';
 import {
-  decode, dimensionsOf, release, makeCanvas, encode,
-  isHeic, isSvg, stem, MIME_BY_FORMAT,
+  decodeImage, dimensionsOf, release, makeCanvas, paintBackdrop, encode,
+  isSvg, stem, MIME_BY_FORMAT,
 } from './image-core';
 
 export interface ConvertParams extends ParamValues {
   format: string;
   quality: number;
-}
-
-async function decodeSource(bytes: Uint8Array, name: string, type: string) {
-  if (!isHeic(name, type)) return decode(bytes, type);
-
-  const { heicTo } = await import('heic-to/csp').catch(() => {
-    throw new OpError('HEIC_DECODE_FAIL', 'Could not load the HEIC decoder.');
-  });
-  try {
-    return await heicTo({ blob: new Blob([bytes as BlobPart], { type }), type: 'bitmap' });
-  } catch {
-    // The browser may have a native codec for this HEIF container.
-    try {
-      return await decode(bytes, type || 'image/heif');
-    } catch {
-      throw new OpError('HEIC_DECODE_FAIL', 'This HEIC or HEIF file could not be decoded.');
-    }
-  }
 }
 
 /**
@@ -127,7 +109,7 @@ export const imageConvertOp: Op<ConvertParams> = {
     if (input.bytes.length === 0) throw new OpError('FILE_EMPTY', 'The file is empty.');
     ctx?.onProgress?.(0.1);
 
-    const src = await decodeSource(input.bytes, input.name, input.type);
+    const src = await decodeImage(input.bytes, input.name, input.type);
     ctx?.onProgress?.(0.6);
 
     try {
@@ -140,8 +122,7 @@ export const imageConvertOp: Op<ConvertParams> = {
 
       // Formats without alpha need a backdrop, or transparency renders black.
       if (params.format === 'jpeg' || params.format === 'bmp') {
-        handle.ctx.fillStyle = '#ffffff';
-        handle.ctx.fillRect(0, 0, w, h);
+        paintBackdrop(handle, w, h);
       }
       handle.ctx.drawImage(src as CanvasImageSource, 0, 0);
       ctx?.onProgress?.(0.8);
