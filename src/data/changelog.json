@@ -1,5 +1,15 @@
 [
   {
+    "version": "7.6",
+    "date": "2026-12-23",
+    "changes": [
+      "PDF Compressor: grayscale scans now keep their content. If you compressed a black-and-white scan before this release, check the result against your original",
+      "PDF Compressor and PDF Organiser: password-protected and restricted PDFs are now refused with advice on what to do, instead of coming out blank",
+      "Home page search now matches by word, so \"compress pdf\" and \"heic to jpg\" find the right tool. Enter opens the top result and the arrow keys move through the list",
+      "Privacy: a new section on the legal page lists everything the site sends and stores, with a switch to turn off usage counts and error events. Do Not Track and Global Privacy Control are respected too"
+    ]
+  },
+  {
     "version": "7.5",
     "date": "2026-10-14",
     "changes": [
