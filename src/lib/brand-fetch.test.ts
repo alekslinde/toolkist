@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const PAGE = `<html>${'x'.repeat(200)}</html>`;
+const hostOf = (url: string) => new URL(url).host;
 let calls: string[];
 let sent: string[];
 
@@ -11,7 +12,7 @@ async function load(respond: (url: string) => Response | Error) {
   calls = [];
   sent = [];
   vi.stubGlobal('fetch', async (url: string) => {
-    calls.push(new URL(url).host);
+    calls.push(hostOf(url));
     sent.push(url);
     const r = respond(url);
     if (r instanceof Error) throw r;
@@ -32,7 +33,7 @@ describe('fetching a page for Brand Assets', () => {
 
   it('uses Jina Reader when the site refuses, without passing on a login or fragment', async () => {
     const { fetchPage } = await load((u) =>
-      u.startsWith('https://acme.test') ? new TypeError('CORS') : new Response(PAGE));
+      hostOf(u) === 'acme.test' ? new TypeError('CORS') : new Response(PAGE));
     expect(await fetchPage('https://me:pw@acme.test/a?b=1#tok')).toBe(PAGE);
     expect(calls).toEqual(['acme.test', 'r.jina.ai']);
     expect(sent[1]).toBe('https://r.jina.ai/https://acme.test/a?b=1');
@@ -51,13 +52,13 @@ describe('fetching a page for Brand Assets', () => {
 
   it('falls back to a proxy and unwraps its JSON', async () => {
     const { fetchPage } = await load((u) =>
-      !u.startsWith('https://api.') ? new TypeError('CORS') : new Response(JSON.stringify({ contents: PAGE })));
+      !hostOf(u).startsWith('api.') ? new TypeError('CORS') : new Response(JSON.stringify({ contents: PAGE })));
     expect(await fetchPage('https://acme.test/')).toBe(PAGE);
   });
 
   it('points to the page source when everything is down, and stops retrying dead proxies', async () => {
     const { fetchPage, fetchCSSText } = await load((u) =>
-      u.startsWith('https://acme.test') ? new TypeError('CORS') : new Response('', { status: 522 }));
+      hostOf(u) === 'acme.test' ? new TypeError('CORS') : new Response('', { status: 522 }));
     await expect(fetchPage('https://acme.test/')).rejects.toThrow(/page source/);
     expect(calls).toEqual(['acme.test', 'r.jina.ai', 'api.allorigins.win', 'api.codetabs.com']);
     calls = [];
