@@ -14,10 +14,11 @@ import { tools } from '@/data/tools';
       <p class="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
         <span id="h-status" class="font-medium text-emerald-600">✓ All tools operational.</span>
         This page watches every tool live — anything that fails shows up here
-        the same day, with per-tool counts below. Nothing here identifies
-        anyone: tools report an error <em>code</em> and a coarse browser class,
-        never a filename, never file contents, never an exception message.
-        Rows are deleted after <span id="h-retention">90</span> days.
+        the same day, with per-tool counts below. Nothing shown here
+        identifies anyone: tools report an error <em>code</em> and coarse details
+        such as browser family and file size range, never a filename, file
+        contents or an exception message. <a href="/legal#privacy" class="underline underline-offset-2 hover:text-purple-600">See everything that is
+        sent, or turn it off</a>. Rows are deleted after <span id="h-retention">90</span> days.
       </p>
       <p class="mt-2 text-xs text-slate-500">
         An empty table is the good outcome: it means nothing has failed

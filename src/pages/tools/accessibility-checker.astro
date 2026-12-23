@@ -18,7 +18,7 @@ const faq = [
   { question: 'Why is contrast often only a notice?', answer: 'Contrast needs the rendered page. This tool sees a snippet, so it can only compute a ratio where colours are declared inline and the background is resolvable. Anything set by a stylesheet, a CSS variable, or a partially transparent layer is reported as unchecked rather than guessed at.' },
   { question: 'What does the "approx" badge mean?', answer: 'In JSX and Astro mode, rules that need document structure — heading order, duplicate ids, ARIA validity, table headers, live regions — are inferred from source order. Conditionals, .map() loops and spread props can hide the real tree, so these findings can be wrong in both directions. Findings without the badge were resolved exactly.' },
   { question: 'What does it not check?', answer: 'Cross-file references, external stylesheets and computed layout, focus-trap behaviour at runtime, and what a screen reader actually announces. Single-file analysis cannot reach any of those.' },
-  { question: 'Is my markup uploaded anywhere?', answer: 'No. Parsing and analysis run entirely in your browser. Nothing leaves your machine, and there is no backend to send it to.' },
+  { question: 'Is my markup uploaded anywhere?', answer: 'No. Parsing and analysis run entirely in your browser. Your markup never leaves your machine.' },
 ];
 ---
 

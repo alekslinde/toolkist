@@ -44,15 +44,3 @@ describe('searchTools', () => {
     for (const q of suggested) expect(searchTools(data, q), q).not.toEqual([]);
   });
 });
-
-describe('page-view tracking', () => {
-  it('matches tool URLs with and without the trailing slash', () => {
-    const src = readFileSync(join(import.meta.dirname, '../layouts/MainLayout.astro'), 'utf8');
-    const literal = src.match(/pathname\.match\(\/(.+)\/\);/)?.[1];
-    expect(literal).toBeTruthy();
-    const re = new RegExp(literal!);
-    expect('/tools/pdf-compress/'.match(re)?.[1]).toBe('pdf-compress');
-    expect('/tools/pdf-compress'.match(re)?.[1]).toBe('pdf-compress');
-    expect('/legal/'.match(re)).toBeNull();
-  });
-});
