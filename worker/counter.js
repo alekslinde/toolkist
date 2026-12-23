@@ -40,10 +40,10 @@ async function hashIP(ip) {
   return Array.from(new Uint8Array(buf)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// How long event rows are kept. Aggregates are the point; the rows behind them
-// are not worth holding indefinitely, and a retention window that exists only
-// as a promise is not a retention window.
-const EVENT_RETENTION_DAYS = 90;
+// How long event and report rows are kept. Reports hold text people typed, so
+// they get the same window as events rather than an open-ended one. The legal
+// page states this number; change both together.
+const RETENTION_DAYS = 90;
 
 // Per-IP daily caps. Events are machine-generated and so need a looser cap than
 // hand-written reports, but an uncapped endpoint is an invitation.
@@ -54,8 +54,8 @@ const REPORT_DAILY_CAP = 10;
 // Two tables, one DO instance ("feedback"):
 //
 //   reports — the original per-submission bad-output reports. Shaped for one
-//             tool (original/compressed/note) and kept as-is: it holds live
-//             data, and its endpoint still works.
+//             tool (original/compressed/note). It holds live data, and its
+//             endpoint still works.
 //   events  — the generic store every tool reports to. One row per error,
 //             friction signal or feedback chip.
 //
@@ -188,15 +188,16 @@ export class FeedbackStore {
       return Response.json({ tools: rows });
     }
 
-    // Retention. Rows older than the window go; the aggregates computed from
-    // them are what persists.
+    // Retention. Event and report rows older than the window are deleted.
     if (action === 'prune') {
-      const cutoff = new Date(Date.now() - EVENT_RETENTION_DAYS * 86400_000)
+      const cutoff = new Date(Date.now() - RETENTION_DAYS * 86400_000)
         .toISOString().slice(0, 10);
-      this.state.storage.sql.exec('DELETE FROM events WHERE day < ?', cutoff);
-      const left = this.state.storage.sql
-        .exec('SELECT COUNT(*) as n FROM events').toArray()[0].n;
-      return Response.json({ ok: true, cutoff, remaining: left });
+      const sql = this.state.storage.sql;
+      sql.exec('DELETE FROM events WHERE day < ?', cutoff);
+      sql.exec('DELETE FROM reports WHERE day < ?', cutoff);
+      const remaining = sql.exec('SELECT COUNT(*) as n FROM events').toArray()[0].n;
+      const remainingReports = sql.exec('SELECT COUNT(*) as n FROM reports').toArray()[0].n;
+      return Response.json({ ok: true, cutoff, remaining, remainingReports });
     }
 
     return new Response('Bad request', { status: 400 });
@@ -282,8 +283,8 @@ export default {
     ctx.waitUntil((async () => {
       const stub = env.FEEDBACK.get(env.FEEDBACK.idFromName('feedback'));
       const res = await stub.fetch(new Request('https://x/?action=prune'));
-      const { cutoff, remaining } = await res.json();
-      console.log(`events pruned before ${cutoff}; ${remaining} rows remain`);
+      const { cutoff, remaining, remainingReports } = await res.json();
+      console.log(`pruned before ${cutoff}; ${remaining} events and ${remainingReports} reports remain`);
     })());
   },
 
@@ -424,7 +425,7 @@ export default {
         .map(g => ({ tool: g.tool, code: g.code, browser: g.ua_class, count: g.n }));
 
       return Response.json(
-        { tools, topErrors: publicGroups, retentionDays: EVENT_RETENTION_DAYS },
+        { tools, topErrors: publicGroups, retentionDays: RETENTION_DAYS },
         { headers: { 'Cache-Control': 'public, max-age=300' } },
       );
     }

@@ -1,5 +1,12 @@
 [
   {
+    "version": "7.8",
+    "date": "2026-12-24",
+    "changes": [
+      "Privacy: Prompt Token Saver reports are now deleted after 90 days, including ones already submitted. Previously they had no deletion date"
+    ]
+  },
+  {
     "version": "7.7",
     "date": "2026-12-24",
     "changes": [

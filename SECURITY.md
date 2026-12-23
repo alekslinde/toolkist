@@ -6,7 +6,7 @@ Toolkist's tools process your input in your browser. There is no backend file pr
 
 - A Cloudflare Worker that serves static assets and keeps usage totals (`/u`, `/pv`) — a number per tool, with nothing about the visitor.
 - Error events (`/ev`) from some tools: an error code, tool name, size range, file type, duration and browser family, stored with a shortened hash of the IP address and deleted after 90 days. Never file contents, filenames or messages.
-- The Prompt Token Saver's "Report it" form (`/feedback`), which sends the prompt, the compressed result and any note, only when submitted.
+- The Prompt Token Saver's "Report it" form (`/feedback`), which sends the prompt, the compressed result and any note, only when submitted. Reports are deleted after 90 days.
 - Links pasted into an upload area, which are fetched directly and then, if that fails, through a third-party proxy (`api.allorigins.win`, then `api.codetabs.com`).
 - The Brand Assets Extractor, which fetches a URL you supply, directly where the site allows it and otherwise through a third party (`r.jina.ai`, then `api.allorigins.win` / `api.codetabs.com`), so it can read that site's markup from the browser. The page URL you enter, and those of its stylesheets, are sent; page source you paste or load is read in the browser; file uploads are never involved.
 - Cloudflare Web Analytics, added to every page by Cloudflare: page address, referrer, load timings, and browser and operating system versions. It sets no cookies.

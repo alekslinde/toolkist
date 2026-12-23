@@ -198,7 +198,7 @@ describe('worker privacy guarantees', () => {
   });
 
   it('prunes on a retention window rather than keeping rows forever', () => {
-    expect(WORKER).toMatch(/EVENT_RETENTION_DAYS\s*=\s*\d+/);
+    expect(WORKER).toMatch(/RETENTION_DAYS\s*=\s*\d+/);
     expect(WORKER).toMatch(/DELETE FROM events WHERE day < \?/);
   });
 
