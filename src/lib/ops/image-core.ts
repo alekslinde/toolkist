@@ -78,6 +78,72 @@ export async function decode(bytes: Uint8Array, type: string): Promise<ImageBitm
   });
 }
 
+/**
+ * Decode any image a tool accepts, HEIC included.
+ *
+ * Only Safari reads HEIC natively, so everywhere else the bytes go through a
+ * WASM decoder. It is loaded on first use: it is large, and most people never
+ * drop a HEIC.
+ */
+export async function decodeImage(
+  bytes: Uint8Array,
+  name: string,
+  type: string,
+): Promise<ImageBitmap | HTMLImageElement> {
+  if (!isHeic(name, type)) return decode(bytes, type);
+
+  const { heicTo } = await import('heic-to/csp').catch(() => {
+    throw new OpError('HEIC_DECODE_FAIL', 'Could not load the HEIC decoder.');
+  });
+  try {
+    return await heicTo({ blob: new Blob([bytes as BlobPart], { type }), type: 'bitmap' });
+  } catch {
+    // The browser may have a native codec for this HEIF container.
+    try {
+      return await decode(bytes, type || 'image/heif');
+    } catch {
+      throw new OpError('HEIC_DECODE_FAIL', 'This HEIC or HEIF file could not be decoded.');
+    }
+  }
+}
+
+/**
+ * A version of `file` that an <img> can show: a JPEG copy of a HEIC, or the
+ * file itself. For pages that work from an element rather than through an op.
+ */
+export async function toBrowserImage(file: File): Promise<File> {
+  if (!isHeic(file.name, file.type)) return file;
+  const src = await decodeImage(new Uint8Array(await file.arrayBuffer()), file.name, file.type);
+  try {
+    const { w, h } = dimensionsOf(src);
+    const handle = makeCanvas(w, h);
+    paintBackdrop(handle, w, h);
+    handle.ctx.drawImage(src as CanvasImageSource, 0, 0);
+    const blob = await encode(handle, 'image/jpeg', 0.95);
+    return new File([blob], `${stem(file.name)}.jpg`, { type: 'image/jpeg' });
+  } finally {
+    release(src);
+  }
+}
+
+/** Load a file into an <img>, HEIC included. `src` is a data URL, so it stays
+ *  valid for as long as the page wants to reuse it. */
+export async function loadImageElement(file: File): Promise<HTMLImageElement> {
+  const readable = await toBrowserImage(file);
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new OpError('IMAGE_DECODE_FAIL', 'This file could not be read.'));
+    reader.readAsDataURL(readable);
+  });
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new OpError('IMAGE_DECODE_FAIL', 'This image could not be decoded.'));
+    img.src = url;
+  });
+}
+
 export function dimensionsOf(src: ImageBitmap | HTMLImageElement): { w: number; h: number } {
   return src instanceof HTMLImageElement
     ? { w: src.naturalWidth, h: src.naturalHeight }
@@ -126,6 +192,15 @@ export function makeCanvas(w: number, h: number): CanvasHandle {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   return { canvas, ctx };
+}
+
+/**
+ * Fill the canvas before drawing, for formats that cannot store transparency.
+ * Without it, transparent areas come out black.
+ */
+export function paintBackdrop(handle: CanvasHandle, w: number, h: number, color = '#ffffff'): void {
+  handle.ctx.fillStyle = color;
+  handle.ctx.fillRect(0, 0, w, h);
 }
 
 /**

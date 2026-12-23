@@ -23,9 +23,11 @@ const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'avif'];
 export interface MetaReport {
   fields: MetaField[];
   changed: boolean;
+  /** Found but not removable here: the file has to be converted instead. */
+  detectOnly?: boolean;
 }
 
-/** Side-channel for the report, keyed by output name. */
+/** Side-channel for the report, keyed by output name (input name if refused). */
 export const lastReport = new Map<string, MetaReport>();
 
 async function cleanPdf(bytes: Uint8Array): Promise<{ fields: MetaField[]; cleaned: Uint8Array; changed: boolean }> {
@@ -117,6 +119,7 @@ export const metadataCleanOp: Op<MetadataCleanParams> = {
       // Refusing beats handing back a file labelled "cleaned" that still
       // carries its GPS tags.
       if (r.detectOnly) {
+        lastReport.set(input.name, { fields: r.fields, changed: false, detectOnly: true });
         throw new OpError(
           'UNSUPPORTED_TYPE',
           'HEIC and AVIF cannot be rewritten in the browser — convert to JPG or PNG first.',

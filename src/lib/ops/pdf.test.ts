@@ -209,13 +209,15 @@ describe('metadata-cleaner op', () => {
     // Their container cannot be safely rewritten in the browser. Handing back
     // a file called "_clean" that still carries its GPS tags would be worse
     // than refusing, because the user would stop worrying about it.
-    const { metadataCleanOp } = await import('./metadata-clean');
+    const { metadataCleanOp, lastReport } = await import('./metadata-clean');
     const heic = new Uint8Array(32);
     // ftyp box declaring 'heic'
     heic.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63], 0);
     await expect(
       metadataCleanOp.run({ bytes: heic, name: 'IMG.heic', type: 'image/heic' }, {}),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_TYPE' });
+    // The page still needs to show what was found and offer to convert.
+    expect(lastReport.get('IMG.heic')).toMatchObject({ changed: false, detectOnly: true });
   });
 
   it('rejects a type it cannot read', async () => {

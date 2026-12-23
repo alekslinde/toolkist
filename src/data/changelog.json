@@ -1,5 +1,17 @@
 [
   {
+    "version": "7.7",
+    "date": "2026-12-24",
+    "changes": [
+      "iPhone HEIC photos now work in Image Compressor, Image Resizer, ICO Favicon Generator, Color Extractor and Images to PDF, not just Image Converter",
+      "Metadata Cleaner: HEIC and AVIF files now show what they contain, including whether a location is stored, with a button to save a JPG copy without it",
+      "Image Compressor: transparent areas now turn white instead of black when saving as JPEG. Choose PNG or WebP to keep them transparent",
+      "Brand Assets Extractor: entering a web address works again, including for sites built with JavaScript. Pages are read directly where the site allows it and through Jina Reader otherwise. If a site still cannot be read, paste its page source or load a saved copy",
+      "Image tools now say so when a file cannot be read, and shared links to Toolkist show a preview image",
+      "Privacy: the legal page now lists Cloudflare Web Analytics, which was already running and was missing from the page. The usage switch does not stop it, and the page explains what does"
+    ]
+  },
+  {
     "version": "7.6",
     "date": "2026-12-23",
     "changes": [

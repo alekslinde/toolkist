@@ -249,7 +249,7 @@ const LINK_FETCH_FAILED =
 const linkNotices = new WeakMap<HTMLElement, HTMLElement>();
 
 /** Transient inline error under a zone. Best-effort — never throws. */
-function showZoneNotice(root: HTMLElement, msg: string): void {
+export function showZoneNotice(root: HTMLElement, msg: string): void {
   try {
     linkNotices.get(root)?.remove();
     const note = root.ownerDocument.createElement('p');
