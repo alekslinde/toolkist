@@ -3,7 +3,7 @@ import { accepts, chainableTo, type Op, type ParamValues } from './types';
 import { OPS } from './index';
 import { handoff, collectHandoff } from './handoff';
 import { fmtBytes } from '@/lib/utils';
-import { reportError, reportFriction } from '@/lib/telemetry';
+import { codeOf, reportError, reportFriction } from '@/lib/telemetry';
 
 /** Display names for the chain buttons. Shared with single-mode pages that
  *  offer their own Next step without the batch controller. */
@@ -295,14 +295,14 @@ export function wireBatchUi(prefix: string, opts: BatchUiOptions): BatchUi {
 
         opts.onDone?.(summary);
       } catch (e) {
-        const code = (e as { code?: string }).code;
+        const code = codeOf(e);
         setStatus(
           code === 'TOO_MANY_FILES'
             ? `At most ${MAX_BATCH_FILES} files at once.`
             : 'Something went wrong. Nothing was uploaded.',
           'err',
         );
-        reportError(opts.op.id, code === 'TOO_MANY_FILES' ? 'TOO_MANY_FILES' : 'UNKNOWN');
+        reportError(opts.op.id, code);
       } finally {
         running = false;
         if (progressEl) progressEl.textContent = '';

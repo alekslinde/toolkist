@@ -1,4 +1,5 @@
 import { type Op, type OpInput, type OpOutput, type ParamValues, OpError } from './types';
+import { codeOf } from '@/lib/telemetry';
 import type { ErrorCode } from '@/lib/telemetry-codes';
 
 /**
@@ -45,14 +46,6 @@ export interface BatchProgress {
 export interface RunBatchOptions {
   onProgress?: (p: BatchProgress) => void;
   signal?: AbortSignal;
-}
-
-function codeOf(e: unknown): ErrorCode {
-  if (e instanceof OpError) return e.code;
-  // An oversized allocation surfaces as a RangeError in most browsers, and is
-  // worth separating from the generic bucket because the fix is different.
-  if (e instanceof RangeError) return 'OUT_OF_MEMORY';
-  return 'UNKNOWN';
 }
 
 /**

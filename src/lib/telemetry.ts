@@ -7,6 +7,7 @@ import {
   type FrictionCode,
   type ReportCode,
 } from './telemetry-codes';
+import { OpError } from './ops/types';
 import { slugFromPath } from './schema';
 
 /**
@@ -166,25 +167,9 @@ export function reportFeedback(tool: string, code: ReportCode): void {
   send({ kind: 'report', tool, code });
 }
 
-/**
- * A typed error carrying a transmittable code. Throw this from tool logic so
- * the catch site has a code to report without ever reading `.message`.
- */
-export class ToolError extends Error {
-  readonly code: ErrorCode;
-
-  constructor(code: ErrorCode, message?: string) {
-    // The message is for the developer console and the user-facing string the
-    // page chooses to show. It is never transmitted.
-    super(message ?? code);
-    this.name = 'ToolError';
-    this.code = code;
-  }
-}
-
 /** Extract a transmittable code from an unknown thrown value. */
 export function codeOf(e: unknown): ErrorCode {
-  if (e instanceof ToolError) return e.code;
+  if (e instanceof OpError) return e.code;
   // A RangeError from an oversized allocation is the common out-of-memory
   // shape in browsers, and is worth separating from the generic bucket.
   if (e instanceof RangeError) return 'OUT_OF_MEMORY';
