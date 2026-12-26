@@ -1,5 +1,12 @@
 [
   {
+    "version": "7.9",
+    "date": "2026-12-26",
+    "changes": [
+      "Tool health: errors we have fixed now have their own section and no longer count as current problems. If one comes back, it counts again"
+    ]
+  },
+  {
     "version": "7.8",
     "date": "2026-12-24",
     "changes": [
