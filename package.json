@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "alpinejs": "^3.17.4",
     "astro": "^7.5.0",
     "gpt-tokenizer": "^4.1.0",
