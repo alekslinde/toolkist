@@ -16,7 +16,7 @@
   "devDependencies": {
     "@types/upng-js": "^2.1.5",
     "jsdom": "^31.3.0",
-    "puppeteer": "^25.16.0",
+    "puppeteer": "^26.3.0",
     "vitest": "~5.1.2",
     "wrangler": "^4.156.0"
   },
