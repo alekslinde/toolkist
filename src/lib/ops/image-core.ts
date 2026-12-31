@@ -1,4 +1,5 @@
 import { OpError } from './types';
+import { isCutShort } from '@/lib/isobmff';
 import { replaceUntilStable } from '@/lib/utils';
 
 /**
@@ -92,8 +93,17 @@ export async function decodeImage(
 ): Promise<ImageBitmap | HTMLImageElement> {
   if (!isHeic(name, type)) return decode(bytes, type);
 
+  // The decoder paints missing areas green and reports success, so a file that
+  // is cut short has to be refused before it gets there.
+  if (isCutShort(bytes)) {
+    throw new OpError('CORRUPT_INPUT', 'This HEIC file is incomplete. Copy or download it again.');
+  }
+
   const { heicTo } = await import('heic-to/csp').catch(() => {
-    throw new OpError('HEIC_DECODE_FAIL', 'Could not load the HEIC decoder.');
+    throw new OpError(
+      'DECODER_LOAD_FAIL',
+      'The HEIC decoder could not be downloaded. Check your connection and try again.',
+    );
   });
   try {
     return await heicTo({ blob: new Blob([bytes as BlobPart], { type }), type: 'bitmap' });

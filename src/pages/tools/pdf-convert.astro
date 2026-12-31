@@ -221,6 +221,7 @@ const faq = [
   import { PDFDocument } from 'pdf-lib';
   import JSZip from 'jszip';
   import { isHeic, toBrowserImage } from '@/lib/ops/image-core';
+  import { OpError } from '@/lib/ops/types';
 
   // ── PDF.js loader ──────────────────────────────────────────────
   const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
@@ -433,10 +434,11 @@ const faq = [
 
   async function i2pAddFiles(files: File[]) {
     let skipped = 0;
+    const reasons = new Set<string>();
     for (const original of files) {
       const heic = isHeic(original.name, original.type);
       const known = heic || /^image\/(png|jpeg|webp)$/.test(original.type) || /\.(png|jpe?g|webp)$/i.test(original.name);
-      if (!known) { skipped++; continue; }
+      if (!known) { skipped++; reasons.add(''); continue; }
       if (heic) showSt('i2p-status', `Decoding ${original.name}…`, 'info');
       try {
         // A HEIC becomes a JPEG here, which the PDF then embeds as it is.
@@ -453,12 +455,15 @@ const faq = [
         const entry: ImgEntry = { id: 'i' + imgNextId++, file, objectUrl: url, w: img.naturalWidth, h: img.naturalHeight };
         imgEntries.push(entry);
         i2pList.appendChild(makeImgCard(entry));
-      } catch {
+      } catch (e) {
         skipped++;
+        reasons.add(e instanceof OpError ? e.message : '');
       }
     }
     if (imgEntries.length) i2pUpdateUI();
-    if (skipped) showSt('i2p-status', `✕ ${skipped} file${skipped !== 1 ? 's' : ''} skipped — unsupported or unreadable.`, 'err');
+    // Give the reason when every skipped file shares one.
+    const reason = (reasons.size === 1 && [...reasons][0]) || 'unsupported or unreadable.';
+    if (skipped) showSt('i2p-status', `✕ ${skipped} file${skipped !== 1 ? 's' : ''} skipped — ${reason}`, 'err');
     else document.getElementById('i2p-status')!.classList.add('hidden');
   }
 

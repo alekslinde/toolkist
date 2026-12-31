@@ -9,6 +9,7 @@
 //
 // PDF is handled separately in the tool page via pdf-lib (already a dependency),
 // since it needs full document parsing rather than byte-segment surgery.
+import { findBox, infeItemInfo, itemExtents, readBoxHeader, typeOf } from './isobmff';
 
 export type MetaCategory = 'location' | 'device' | 'timestamp' | 'software' | 'other';
 
@@ -426,7 +427,7 @@ function detectIsobmffMeta(bytes: Uint8Array): MetaField[] {
   // than a blanket "may be present" guess.
   let exifRead = false;
   for (const id of exifItemIds) {
-    const loc = resolveItemBytes(bytes, meta, id);
+    const loc = itemExtents(bytes, meta).find((x) => x.itemId === id);
     if (!loc) continue;
     // The Exif item payload is: [tiff_header_offset:4][TIFF block…].
     if (loc.end - loc.start < 8) continue;
@@ -446,111 +447,7 @@ function detectIsobmffMeta(bytes: Uint8Array): MetaField[] {
   return fields;
 }
 
-// Resolve an item's byte range [start, end) from the meta box's iloc table.
-// Supports the common construction_method 0 (offset from file start) with a
-// single extent — enough to reach the Exif payload in real HEIC/AVIF files.
-function resolveItemBytes(bytes: Uint8Array, meta: Box, itemId: number): { start: number; end: number } | null {
-  const iloc = findBox(bytes, meta.contentStart + 4, meta.end, 'iloc');
-  if (!iloc) return null;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let p = iloc.contentStart;
-  const version = bytes[p];
-  p += 4; // version + flags
-
-  if (p + 2 > iloc.end) return null;
-  const sizes = dv.getUint16(p); p += 2;
-  const offsetSize = (sizes >> 12) & 0xf;
-  const lengthSize = (sizes >> 8) & 0xf;
-  const baseOffsetSize = (sizes >> 4) & 0xf;
-  const indexSize = version >= 1 ? sizes & 0xf : 0;
-
-  const itemCount = version < 2 ? dv.getUint16(p) : dv.getUint32(p);
-  p += version < 2 ? 2 : 4;
-
-  const readN = (n: number): number => {
-    let v = 0;
-    for (let i = 0; i < n; i++) v = v * 256 + bytes[p + i];
-    p += n;
-    return v;
-  };
-
-  for (let i = 0; i < itemCount && p < iloc.end; i++) {
-    const id = version < 2 ? dv.getUint16(p) : dv.getUint32(p);
-    p += version < 2 ? 2 : 4;
-    if (version === 1 || version === 2) p += 2; // reserved(12 bits) + construction_method
-    p += 2; // data_reference_index
-    const baseOffset = readN(baseOffsetSize);
-    const extentCount = dv.getUint16(p); p += 2;
-
-    for (let e = 0; e < extentCount; e++) {
-      if (indexSize) p += indexSize;
-      const extentOffset = readN(offsetSize);
-      const extentLength = readN(lengthSize);
-      if (id === itemId) {
-        const start = baseOffset + extentOffset;
-        return { start, end: start + extentLength };
-      }
-    }
-  }
-  return null;
-}
-
-interface Box { type: string; start: number; contentStart: number; end: number; }
-
-// Read one box header at `off`. Handles 64-bit sizes (size === 1) and
-// size === 0 ("to end of file").
-function readBoxHeader(bytes: Uint8Array, off: number, limit = bytes.length): Box | null {
-  if (off + 8 > limit) return null;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let size = dv.getUint32(off);
-  const type = typeOf(bytes, off + 4);
-  let contentStart = off + 8;
-  if (size === 1) {
-    if (off + 16 > limit) return null;
-    const hi = dv.getUint32(off + 8), lo = dv.getUint32(off + 12);
-    size = hi * 2 ** 32 + lo;
-    contentStart = off + 16;
-  } else if (size === 0) {
-    size = limit - off;
-  }
-  const end = off + size;
-  if (end > limit || end <= off) return null;
-  return { type, start: off, contentStart, end };
-}
-
-// Scan sibling boxes in [start, end) for the first one of `type`.
-function findBox(bytes: Uint8Array, start: number, end: number, type: string): Box | null {
-  let off = start;
-  while (off + 8 <= end) {
-    const box = readBoxHeader(bytes, off, end);
-    if (!box) return null;
-    if (box.type === type) return box;
-    off = box.end;
-  }
-  return null;
-}
-
-// infe (item info entry) FullBox: version/flags(4), then for versions ≥ 2:
-//   v2: item_id(2) protection_index(2) item_type(4)
-//   v3: item_id(4) protection_index(2) item_type(4)
-// Returns the item_id and 4-char item type.
-function infeItemInfo(bytes: Uint8Array, box: Box): { itemId: number; type: string } | null {
-  const version = bytes[box.contentStart];
-  if (version < 2) return null;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const p = box.contentStart + 4; // past version+flags
-  const idSize = version === 2 ? 2 : 4;
-  const itemId = version === 2 ? dv.getUint16(p) : dv.getUint32(p);
-  const typeOff = p + idSize + 2; // + protection_index(2)
-  if (typeOff + 4 > box.end) return null;
-  return { itemId, type: typeOf(bytes, typeOff) };
-}
-
 // ── Byte helpers ────────────────────────────────────────────────────────────
-
-function typeOf(bytes: Uint8Array, off: number): string {
-  return String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
-}
 
 function matchAscii(bytes: Uint8Array, off: number, ascii: string): boolean {
   if (off + ascii.length > bytes.length) return false;

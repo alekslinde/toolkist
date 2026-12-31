@@ -140,15 +140,24 @@ export function shouldZip(successCount: number): boolean {
   return successCount > ZIP_THRESHOLD;
 }
 
+/** Failures worth explaining, with what the user can do about each. */
+const FAILURE_REASONS: Partial<Record<ErrorCode, string>> = {
+  ENCRYPTED_INPUT: 'password-protected or restricted — save an unprotected copy first',
+  CORRUPT_INPUT: 'incomplete — copy or download the file again',
+  DECODER_LOAD_FAIL: 'not read because the HEIC decoder did not download — check your connection and try again',
+  HEIC_DECODE_FAIL: 'not readable as HEIC — the file may be damaged or another format',
+  IMAGE_DECODE_FAIL: 'not readable as an image — the file may be damaged or another format',
+};
+
 /** Human summary of a finished batch, for the result bar. */
 export function summarise(s: BatchSummary): string {
   if (s.failed === 0) return `${s.succeeded} file${s.succeeded === 1 ? '' : 's'} processed`;
   const base = s.succeeded === 0
-    ? `All ${s.failed} file${s.failed === 1 ? '' : 's'} failed`
+    ? (s.failed === 1 ? '1 file failed' : `All ${s.failed} files failed`)
     : `${s.succeeded} processed, ${s.failed} failed`;
-  // The one failure the user can fix themselves, so say how.
-  const locked = s.items.filter((i) => !i.ok && i.code === 'ENCRYPTED_INPUT').length;
-  return locked
-    ? `${base}. ${locked} password-protected or restricted — save an unprotected copy first.`
-    : base;
+  const reasons = Object.entries(FAILURE_REASONS).flatMap(([code, reason]) => {
+    const n = s.items.filter((i) => !i.ok && i.code === code).length;
+    return n ? [`${n} ${reason}.`] : [];
+  });
+  return reasons.length ? `${base}. ${reasons.join(' ')}` : base;
 }

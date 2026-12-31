@@ -28,6 +28,7 @@ export const ERROR_CODES = [
   'CORRUPT_INPUT',         // structurally invalid
   'ENCRYPTED_INPUT',       // password-protected; we cannot and will not crack it
   'HEIC_DECODE_FAIL',      // HEIC specifically — its decoder fails differently
+  'DECODER_LOAD_FAIL',     // the decoder did not download; the file may be fine
   'PDF_PARSE_FAIL',
   'FONT_PARSE_FAIL',
   'SVG_PARSE_FAIL',

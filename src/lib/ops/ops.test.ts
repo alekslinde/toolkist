@@ -449,6 +449,15 @@ describe('batch policy', () => {
     expect(summarise({ items: [], succeeded: 0, failed: 4, bytesIn: 0, bytesOut: 0, ms: 0 }))
       .toBe('All 4 files failed');
   });
+
+  it('says why files failed and how many failed that way', () => {
+    const items = (['DECODER_LOAD_FAIL', 'CORRUPT_INPUT', 'CORRUPT_INPUT', 'UNKNOWN'] as const)
+      .map((code) => ({ file: new File([], 'a.heic'), ok: false, code }));
+    const text = summarise({ items, succeeded: 1, failed: 4, bytesIn: 0, bytesOut: 0, ms: 0 });
+    expect(text).toMatch(/^1 processed, 4 failed\. /);
+    expect(text).toContain('2 incomplete — copy or download the file again.');
+    expect(text).toContain('1 not read because the HEIC decoder did not download');
+  });
 });
 
 describe('OpError', () => {
