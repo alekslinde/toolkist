@@ -1,0 +1,18 @@
+[
+  {
+    "tool": "image-resize",
+    "code": "IMAGE_DECODE_FAIL",
+    "fixedAt": "2026-12-24T00:23:00Z",
+    "version": "7.7",
+    "problem": "iPhone HEIC photos could not be opened",
+    "fix": "HEIC photos now open and resize like any other image."
+  },
+  {
+    "tool": "image-resize",
+    "code": "UNKNOWN",
+    "fixedAt": "2026-12-24T00:23:00Z",
+    "version": "7.7",
+    "problem": "Resizing after an unreadable file failed without a clear reason",
+    "fix": "The tool now says straight away when a file cannot be read, and only offers Resize when it can."
+  }
+]

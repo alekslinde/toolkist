@@ -1,6 +1,11 @@
 ---
 import MainLayout from '@/layouts/MainLayout.astro';
 import { tools } from '@/data/tools';
+import fixedErrors from '@/data/fixed-errors.json';
+
+const titleOf = (slug: string) => tools.find((t) => t.slug === slug)?.title ?? slug;
+const dayOf = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 ---
 
 <MainLayout
@@ -12,7 +17,7 @@ import { tools } from '@/data/tools';
     <div class="mb-8">
       <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Tool health</h1>
       <p class="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
-        <span id="h-status" class="font-medium text-emerald-600">✓ All tools operational.</span>
+        <span id="h-status" class="font-medium text-emerald-600">✓ All tools operational.</span>{' '}
         This page watches every tool live — anything that fails shows up here
         the same day, with per-tool counts below. Nothing shown here
         identifies anyone: tools report an error <em>code</em> and coarse details
@@ -22,9 +27,37 @@ import { tools } from '@/data/tools';
       </p>
       <p class="mt-2 text-xs text-slate-500">
         An empty table is the good outcome: it means nothing has failed
-        recently. Counts are events, not users.
+        recently. Counts are events, not users. Fixed errors are listed
+        separately, and count as a problem again if they come back.
       </p>
     </div>
+
+    {fixedErrors.length > 0 && (
+      <section class="mb-8" aria-labelledby="h-fixed-title">
+        <h2 id="h-fixed-title" class="text-sm font-semibold text-slate-800">Fixed, thanks to you</h2>
+        <p class="mb-3 mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
+          Thank you to everyone who uses Toolkist. Error reports from your
+          visits helped us find and fix the problems below. We keep monitoring
+          and improving the tools so the next visit goes better.
+        </p>
+        <ul class="m-0 list-none overflow-hidden rounded-md border border-slate-200 bg-surface p-0">
+          {fixedErrors.map((e) => (
+            <li class="border-b border-slate-100 px-4 py-3 text-sm last:border-0">
+              <p class="font-medium text-slate-800">
+                <span class="text-emerald-600">✓ Fixed:</span> {e.problem}
+              </p>
+              <p class="mt-1 leading-relaxed text-slate-600">{e.fix}</p>
+              <p class="mt-1 text-xs text-slate-500">
+                <a href={`/tools/${e.tool}`} class="underline underline-offset-2 hover:text-purple-600">{titleOf(e.tool)}</a>
+                {' · '}{dayOf(e.fixedAt)}{' · '}
+                <a href="/changelog" class="underline underline-offset-2 hover:text-purple-600">v{e.version}</a>
+                <span data-fixed={`${e.tool}:${e.code}`}></span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     <div id="h-loading" class="rounded-md border border-slate-200 bg-surface p-6 text-sm text-slate-500">
       Loading…
@@ -130,6 +163,14 @@ import { tools } from '@/data/tools';
 
     const retention = data.retentionDays ?? 90;
     document.getElementById('h-retention').textContent = String(retention);
+
+    // How many errors each fix accounts for. Drops away as they expire.
+    for (const f of data.fixed ?? []) {
+      const el = document.querySelector(`[data-fixed="${f.tool}:${f.code}"]`);
+      if (el && f.count > 0) {
+        el.textContent = ` · ${f.count} error${f.count === 1 ? '' : 's'} before the fix`;
+      }
+    }
 
     // The lead line stays positive while there is nothing to show, and flips
     // to the honest count the moment an error exists — never the reverse.
