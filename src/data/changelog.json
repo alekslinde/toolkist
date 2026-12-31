@@ -1,5 +1,13 @@
 [
   {
+    "version": "7.10",
+    "date": "2027-01-01",
+    "changes": [
+      "Image tools: a HEIC photo that was cut short, for example by an interrupted download, is now refused. Before, it could be saved with part of the picture replaced by solid green, so check photos converted from an incomplete file",
+      "Image tools now say why a file failed and what to try, instead of only that it failed"
+    ]
+  },
+  {
     "version": "7.9",
     "date": "2026-12-26",
     "changes": [
