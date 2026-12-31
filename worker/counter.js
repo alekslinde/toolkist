@@ -1,3 +1,8 @@
+// Errors that have been fixed, and when each fix was live. Shared with the
+// health page. An event from before its fix counts as fixed; the same error
+// after it counts as open again, so a fix that did not hold still shows.
+import FIXED_ERRORS from '../src/data/fixed-errors.json';
+
 // Disable Private State Tokens for pages served by the Worker.
 const PERMISSIONS_POLICY = 'private-state-token-issuance=(), private-state-token-redemption=()';
 
@@ -186,6 +191,20 @@ export class FeedbackStore {
         `)
         .toArray();
       return Response.json({ tools: rows });
+    }
+
+    // Errors logged before their fix went live, per fix and browser.
+    if (action === 'fixed') {
+      const rows = FIXED_ERRORS.flatMap(({ tool, code, fixedAt }) =>
+        this.state.storage.sql
+          .exec(
+            `SELECT tool, code, ua_class, COUNT(*) AS n FROM events
+             WHERE kind='error' AND tool=? AND code=? AND ts < ?
+             GROUP BY ua_class`,
+            tool, code, Date.parse(fixedAt),
+          )
+          .toArray());
+      return Response.json({ fixed: rows });
     }
 
     // Retention. Event and report rows older than the window are deleted.
@@ -411,21 +430,45 @@ export default {
       }
 
       const stub = env.FEEDBACK.get(env.FEEDBACK.idFromName('feedback'));
-      const [healthRes, groupRes] = await Promise.all([
+      const [healthRes, groupRes, fixedRes] = await Promise.all([
         stub.fetch(new Request('https://x/?action=health')),
         stub.fetch(new Request('https://x/?action=groups')),
+        stub.fetch(new Request('https://x/?action=fixed')),
       ]);
-      const { tools } = await healthRes.json();
+      const { tools: allTools } = await healthRes.json();
       const { groups } = await groupRes.json();
+      const { fixed: fixedRows } = await fixedRes.json();
+
+      // Everything below counts open errors only. The weekly digest reads
+      // topErrors, so a fixed error does not reopen its issue.
+      const fixedCount = (match) =>
+        fixedRows.filter(match).reduce((sum, r) => sum + r.n, 0);
+      const tools = allTools
+        .map(t => {
+          const n = fixedCount(r => r.tool === t.tool);
+          return { ...t, errors: t.errors - n, total: t.total - n };
+        })
+        .filter(t => t.total > 0);
+      const fixed = FIXED_ERRORS.map(({ tool, code }) => ({
+        tool, code, count: fixedCount(r => r.tool === tool && r.code === code),
+      }));
 
       // Strip everything per-user from the group rows before they go public.
       const publicGroups = groups
         .filter(g => g.kind === 'error')
-        .slice(0, 20)
-        .map(g => ({ tool: g.tool, code: g.code, browser: g.ua_class, count: g.n }));
+        .map(g => ({
+          tool: g.tool,
+          code: g.code,
+          browser: g.ua_class,
+          count: g.n - fixedCount(r =>
+            r.tool === g.tool && r.code === g.code && r.ua_class === g.ua_class),
+        }))
+        .filter(g => g.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 20);
 
       return Response.json(
-        { tools, topErrors: publicGroups, retentionDays: RETENTION_DAYS },
+        { tools, topErrors: publicGroups, fixed, retentionDays: RETENTION_DAYS },
         { headers: { 'Cache-Control': 'public, max-age=300' } },
       );
     }
